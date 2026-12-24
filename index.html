@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>トランプ意味づけバトル — card-battle-engine demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #17351f; color: #f2f2e9; margin: 0; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { opacity: .8; font-size: 13px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .panel { background: rgba(255,255,255,.07); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+  .card { background: #fdfdf8; color: #222; border-radius: 8px; width: 56px; height: 78px;
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          font-size: 20px; font-weight: 700; cursor: pointer; border: 2px solid transparent; user-select: none; }
+  .card small { font-size: 10px; font-weight: 400; }
+  .card.red { color: #c0272d; }
+  .card:hover { border-color: #ffd75e; }
+  .card.back { background: #7a1f2b; color: #f5d7da; cursor: default; }
+  .card.mini { width: 40px; height: 56px; font-size: 14px; cursor: default; }
+  button { background: #ffd75e; border: 0; border-radius: 8px; padding: 10px 18px; font-size: 15px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  #log { font-size: 12px; opacity: .85; white-space: pre-line; max-height: 140px; overflow-y: auto; }
+  .hp { font-weight: 700; }
+  #banner { font-size: 22px; font-weight: 800; color: #ffd75e; margin: 8px 0; min-height: 28px; }
+</style>
+</head>
+<body>
+<h1>トランプ意味づけバトル</h1>
+<div class="sub">
+  普通のトランプ52枚に勝手に意味を持たせた見本ゲームです。♠=相手にダメージ / ♥=回復 / ♦=運命を貯める（13で1枚引く） / ♣=毒を積む（相手ターン開始時にダメージ、半減）。<br>
+  Aは効果2回、J/Q/Kは場に残ります。同じ数字を4枚そろえると即勝利。<br>
+  このページは <a href="https://github.com/ypsilonmeister/card-battle-engine" style="color:#ffd75e">card-battle-engine</a> のデモで、エンジン本体はこのゲームの意味を何も知りません。
+</div>
+
+<div id="banner"></div>
+
+<div class="panel">
+  <div>CPU <span class="hp" id="cpu-hp"></span> <span id="cpu-states"></span></div>
+  <div class="row" id="cpu-hand"></div>
+  <div class="row" id="cpu-field" style="margin-top:6px"></div>
+</div>
+
+<div class="panel">
+  <div>あなた <span class="hp" id="my-hp"></span> <span id="my-states"></span></div>
+  <div class="row" id="my-field" style="margin-bottom:6px"></div>
+  <div class="row" id="my-hand"></div>
+</div>
+
+<div class="row">
+  <button id="end-turn">ターン終了</button>
+  <button id="restart">最初から</button>
+  <span id="status"></span>
+</div>
+
+<div class="panel"><div id="log"></div></div>
+
+<script src="engine.js"></script>
+<script src="cpu.js"></script>
+<script src="games/trump/cards.js"></script>
+<script src="games/trump/rules.js"></script>
+<script>
+(function () {
+  var CPU_PROFILE = { weights: { hp: 1, fate: 0.4, draw: 0.5, state: 0.4 } };
+  var game = null;
+  var busy = false;
+
+  function newGame() {
+    var defs = TrumpCards.buildCards();
+    game = CardBattleEngine.createGame({
+      rules: TrumpRules.buildRules(TrumpCards.buildDeckIds()),
+      cardDefs: defs,
+      players: [{ id: 'you', name: 'あなた' }, { id: 'cpu', name: 'CPU' }],
+      seed: Math.floor(Math.random() * 1000000) + 1,
+    });
+    game.start();
+    game.advancePhase(); // draw -> main
+    busy = false;
+    render();
+  }
+
+  function cardEl(instance, opts) {
+    opts = opts || {};
+    var def = game.cardDefs[instance.defId];
+    var el = document.createElement('div');
+    el.className = 'card' + (def.color === 'red' ? ' red' : '') + (opts.mini ? ' mini' : '');
+    el.innerHTML = def.name + '<small>' + ({ spade: 'ダメ', heart: '回復', diamond: '運命', club: '毒' })[def.suit] + def.value + '</small>';
+    if (opts.onClick) el.addEventListener('click', function () { opts.onClick(instance); });
+    return el;
+  }
+
+  function statesText(p) {
+    return p.states.map(function (s) { return '☠毒' + s.magnitude; }).join(' ');
+  }
+
+  function render() {
+    var you = game.playerById('you');
+    var cpu = game.playerById('cpu');
+    document.getElementById('my-hp').textContent = 'HP ' + you.resources.hp + ' / 運命 ' + you.resources.fate + ' / 山札 ' + you.zones.deck.length;
+    document.getElementById('cpu-hp').textContent = 'HP ' + cpu.resources.hp + ' / 運命 ' + cpu.resources.fate + ' / 山札 ' + cpu.zones.deck.length;
+    document.getElementById('my-states').textContent = statesText(you);
+    document.getElementById('cpu-states').textContent = statesText(cpu);
+
+    var myHand = document.getElementById('my-hand');
+    myHand.innerHTML = '';
+    you.zones.hand.forEach(function (c) {
+      myHand.appendChild(cardEl(c, { onClick: playMine }));
+    });
+    var cpuHand = document.getElementById('cpu-hand');
+    cpuHand.innerHTML = '';
+    cpu.zones.hand.forEach(function () {
+      var el = document.createElement('div');
+      el.className = 'card back'; el.textContent = '?';
+      cpuHand.appendChild(el);
+    });
+    var myField = document.getElementById('my-field');
+    myField.innerHTML = '';
+    you.zones.field.forEach(function (c) { myField.appendChild(cardEl(c, { mini: true })); });
+    var cpuField = document.getElementById('cpu-field');
+    cpuField.innerHTML = '';
+    cpu.zones.field.forEach(function (c) { cpuField.appendChild(cardEl(c, { mini: true })); });
+
+    var banner = document.getElementById('banner');
+    if (game.state.over) {
+      banner.textContent = game.state.winner === 'you' ? '🏆 あなたの勝ちです' :
+        game.state.winner === 'cpu' ? 'CPUの勝ちです' : '決着がつきました';
+    } else banner.textContent = '';
+
+    document.getElementById('status').textContent =
+      game.state.over ? '' : (game.currentPlayer().id === 'you' ? 'あなたのターン（ターン ' + game.state.turn + '）' : 'CPUのターンです');
+    document.getElementById('end-turn').disabled = busy || game.state.over || game.currentPlayer().id !== 'you';
+
+    var lines = game.state.log.slice(-9).map(function (e) {
+      if (e.type === 'play') return (e.player === 'you' ? 'あなた' : 'CPU') + ' が ' + game.cardDefs[e.card].name + ' を出した';
+      if (e.type === 'end') return '対戦終了';
+      if (e.type === 'phase') return '— ターン ' + e.turn + ' / ' + (e.player === 'you' ? 'あなた' : 'CPU') + ' —';
+      return '';
+    }).filter(Boolean);
+    document.getElementById('log').textContent = lines.join('\n');
+  }
+
+  function playMine(instance) {
+    if (busy || game.state.over || game.currentPlayer().id !== 'you') return;
+    var result = game.playCard('you', instance.uid, { targetPlayerId: 'cpu' });
+    if (!result.ok) return;
+    render();
+    if (game.state.over) render();
+  }
+
+  function endTurn() {
+    if (busy || game.state.over) return;
+    busy = true;
+    game.advancePhase(); // main -> end of turn; next player's draw phase runs
+    render();
+    if (game.state.over) { busy = false; render(); return; }
+    game.advancePhase(); // draw -> main (CPU)
+    render();
+    cpuPlay(0);
+  }
+
+  function cpuPlay(count) {
+    if (game.state.over) { busy = false; render(); return; }
+    var choice = count < 5 ? CardBattleCpu.choosePlay(game, 'cpu', CPU_PROFILE) : null;
+    if (!choice) {
+      game.advancePhase(); // main -> end of CPU turn; your draw phase runs
+      if (!game.state.over) game.advancePhase(); // draw -> main (you)
+      busy = false;
+      render();
+      return;
+    }
+    game.playCard('cpu', choice.uid, { targetPlayerId: 'you' });
+    render();
+    setTimeout(function () { cpuPlay(count + 1); }, 550);
+  }
+
+  document.getElementById('end-turn').addEventListener('click', endTurn);
+  document.getElementById('restart').addEventListener('click', newGame);
+  newGame();
+})();
+</script>
+</body>
+</html>
