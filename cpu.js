@@ -39,6 +39,9 @@ function activeWeights(game, player, profile) {
 
 function scoreEffect(effect, weights, isOpponentTarget) {
   let score = 0;
+  // scoreHint: a card pack may declare the value of effects the CPU cannot
+  // price generically (custom handlers, delayed effects, ...).
+  if (typeof effect.scoreHint === 'number') score += effect.scoreHint;
   const sign = isOpponentTarget ? -1 : 1;
   if (effect.op === 'resource.add') {
     score += sign * (effect.amount || 0) * (weights[effect.resource] || 0);
@@ -55,6 +58,7 @@ function scoreEffect(effect, weights, isOpponentTarget) {
 
 function scoreCard(game, player, def, weights) {
   let score = 0;
+  if (typeof def.scoreHint === 'number') score += def.scoreHint;
   (def.effects || []).forEach(function (effect) {
     const opponentTarget = ['opponent', 'allOpponents', 'leader', 'mostActive', 'randomOpponent'].indexOf(effect.target || 'self') >= 0;
     score += scoreEffect(effect, weights, opponentTarget);

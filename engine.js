@@ -211,9 +211,24 @@ function createGame(config) {
         let targets = resolveTargets(effect.target, ctx, Object.assign({}, opts, { resource: effect.resource }));
         // a shared resource exists only once: applying it per target would multiply it
         if (resourceDefs[effect.resource] && resourceDefs[effect.resource].scope === 'shared') targets = targets.slice(0, 1);
+        let totalDelta = 0;
         targets.forEach(function (t) {
-          setResource(t, effect.resource, getResource(t, effect.resource) + effect.amount, ctx, depth);
+          const before = getResource(t, effect.resource);
+          setResource(t, effect.resource, before + effect.amount, ctx, depth);
+          totalDelta += getResource(t, effect.resource) - before;
         });
+        // deltaTo: feed the *actual* applied change (after clamping) into another
+        // resource. deltaScale -1 turns "reduced by 4" into "+4 contribution".
+        if (effect.deltaTo && totalDelta !== 0) {
+          const scaled = totalDelta * (effect.deltaScale != null ? effect.deltaScale : 1);
+          if (scaled !== 0) {
+            let dTargets = resolveTargets(effect.deltaTo.target || 'self', ctx, opts);
+            if (resourceDefs[effect.deltaTo.resource] && resourceDefs[effect.deltaTo.resource].scope === 'shared') dTargets = dTargets.slice(0, 1);
+            dTargets.forEach(function (t) {
+              setResource(t, effect.deltaTo.resource, getResource(t, effect.deltaTo.resource) + scaled, ctx, depth);
+            });
+          }
+        }
         break;
       }
       case 'resource.set': {
@@ -329,7 +344,9 @@ function createGame(config) {
     const phase = currentPhase();
     if (!phase) return;
     log({ type: 'phase', phase: phase.id, player: phase.actor === 'current' ? currentPlayer().id : phase.actor });
-    if (phase.actor === 'environment' && state.environment.zones.deck) {
+    // oncePerRound: an environment phase that fires only at the round's first player
+    // (e.g. a disaster deck drawn once per round, not once per turn)
+    if (phase.actor === 'environment' && !(phase.oncePerRound && state.currentPlayerIndex !== 0) && state.environment.zones.deck) {
       const card = state.environment.zones.deck.pop();
       if (card) {
         const def = cardDefs[card.defId];

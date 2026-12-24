@@ -197,4 +197,65 @@ check('selectors: leader picks the opponent with the highest resource', () => {
   assert.strictEqual(g.playerById('B').resources.hp, 8);
 });
 
+// ---------- mechanisms added from the megabank port (2026-12-24) ----------
+check('environment phase with oncePerRound fires once per round, not per turn', () => {
+  const defs = { inc: { id: 'inc', name: 'inc', effects: [{ op: 'resource.add', resource: 'outage', amount: 1, target: 'self' }] } };
+  const rules = {
+    resources: [{ id: 'outage', scope: 'shared', initial: 0, min: 0, max: 99 }],
+    playerZones: ['deck', 'hand', 'field', 'discard'],
+    environmentZones: ['deck', 'discard'],
+    environmentDeck: ['inc', 'inc', 'inc', 'inc'],
+    phases: [{ id: 'incident', actor: 'environment', oncePerRound: true }, { id: 'main', actor: 'current' }],
+    initialHand: 0, deck: [], winConditions: [],
+  };
+  const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  g.start();                       // round 1, player A: incident fires (outage 1)
+  g.advancePhase(); g.advancePhase(); // -> player B, incident phase: must NOT fire
+  assert.strictEqual(g.state.shared.resources.outage, 1);
+  g.advancePhase(); g.advancePhase(); // -> round 2, player A: fires again
+  assert.strictEqual(g.state.shared.resources.outage, 2);
+});
+
+check('deltaTo: contribution equals the actual reduction after clamping', () => {
+  const defs = {
+    recover: { id: 'recover', name: 'recover', effects: [
+      { op: 'resource.add', resource: 'severity', amount: -10, target: 'self',
+        deltaTo: { resource: 'contribution', target: 'self' }, deltaScale: -1 },
+    ] },
+  };
+  const rules = {
+    resources: [
+      { id: 'severity', scope: 'shared', initial: 4, min: 0, max: 99 },
+      { id: 'contribution', scope: 'player', initial: 0, min: 0, max: 99 },
+    ],
+    playerZones: ['deck', 'hand', 'field', 'discard'],
+    phases: [{ id: 'main', actor: 'current' }],
+    initialHand: 0, deck: [], winConditions: [],
+  };
+  const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  g.start();
+  const card = g.giveCard('A', 'recover', 'hand');
+  g.playCard('A', card.uid, {});
+  assert.strictEqual(g.state.shared.resources.severity, 0);
+  assert.strictEqual(g.playerById('A').resources.contribution, 4, 'only the 4 actually removed counts');
+});
+
+check('cpu: scoreHint makes a custom-effect card playable for the CPU', () => {
+  const defs = {
+    fix: { id: 'fix', name: 'fix', scoreHint: 5, effects: [{ op: 'custom', handler: 'noop' }] },
+    dud: { id: 'dud', name: 'dud', effects: [] },
+  };
+  const rules = {
+    resources: [], playerZones: ['deck', 'hand', 'field', 'discard'],
+    phases: [{ id: 'main', actor: 'current' }], initialHand: 0, deck: [],
+    handlers: { noop: function () {} }, winConditions: [],
+  };
+  const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  g.start();
+  g.giveCard('A', 'dud', 'hand');
+  g.giveCard('A', 'fix', 'hand');
+  const choice = cpu.choosePlay(g, 'A', { weights: {} });
+  assert.ok(choice && choice.defId === 'fix');
+});
+
 console.log('\nALL PASS (' + passed + ' checks)');
