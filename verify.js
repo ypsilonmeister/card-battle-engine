@@ -258,4 +258,84 @@ check('cpu: scoreHint makes a custom-effect card playable for the CPU', () => {
   assert.ok(choice && choice.defId === 'fix');
 });
 
+// ---------- mechanisms added from the jinken gap list (2026-12-25) ----------
+const miniRules = (extra) => Object.assign({
+  resources: [{ id: 'hp', scope: 'player', initial: 10, min: 0, max: 99 }],
+  playerZones: ['deck', 'hand', 'field', 'discard'],
+  phases: [{ id: 'main', actor: 'current' }],
+  initialHand: 0, deck: [], winConditions: [],
+}, extra || {});
+
+check('api.rng is exposed for seed-deterministic custom handlers', () => {
+  const rules = miniRules({ handlers: { bump: function (api, ctx) { if (api.rng() < 1) api.addResource(ctx.actor, 'hp', 1); } } });
+  const defs = { roll: { id: 'roll', name: 'roll', effects: [{ op: 'custom', handler: 'bump' }] } };
+  const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  assert.strictEqual(typeof g.rng, 'function');
+  const c = g.giveCard('A', 'roll', 'hand');
+  g.playCard('A', c.uid, {});
+  assert.strictEqual(g.playerById('A').resources.hp, 11);
+});
+
+check('playCondition accepts an array (AND)', () => {
+  const defs = { gated: { id: 'gated', name: 'gated',
+    playCondition: [{ resource: 'hp', op: '<=', value: 5 }, { resource: 'hp', op: '>=', value: 3 }],
+    effects: [{ op: 'resource.add', resource: 'hp', amount: 1 }] } };
+  const g = createGame({ rules: miniRules(), cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  const a = g.playerById('A');
+  const c = g.giveCard('A', 'gated', 'hand');
+  assert.strictEqual(g.canPlay(a, c).ok, false); // hp 10 fails the first leg
+  g.setResource(a, 'hp', 4);
+  assert.strictEqual(g.canPlay(a, c).ok, true);
+});
+
+check('once the game is over, the rest of the played card effects do not run', () => {
+  const rules = miniRules({ resources: [
+    { id: 'hp', scope: 'player', initial: 10, min: 0, max: 99 },
+    { id: 'marker', scope: 'player', initial: 0, min: 0, max: 99 },
+  ] });
+  rules.winConditions = [{ id: 'zero', resource: 'hp', op: '<=', value: 0, result: 'lose' }];
+  const defs = { finisher: { id: 'finisher', name: 'finisher', effects: [
+    { op: 'resource.add', resource: 'hp', target: 'opponent', amount: -10 },
+    { op: 'resource.add', resource: 'marker', target: 'self', amount: 5 },
+  ] } };
+  const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  const c = g.giveCard('A', 'finisher', 'hand');
+  g.playCard('A', c.uid, {});
+  assert.strictEqual(g.state.over, true);
+  assert.strictEqual(g.playerById('A').resources.marker, 0);
+});
+
+check('onDraw hook fires; beforeCardEffects can cancel a card', () => {
+  let draws = 0;
+  const rules = miniRules({ hooks: {
+    onDraw: function () { draws += 1; },
+    beforeCardEffects: function (api, player, instance) { return instance.defId === 'nullified' ? { cancel: true } : null; },
+  } });
+  const defs = { nullified: { id: 'nullified', name: 'nullified', effects: [{ op: 'resource.add', resource: 'hp', amount: 7 }] } };
+  const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  g.drawCards(g.playerById('A'), 0); // deck is empty: no draws, no hook calls
+  const stocked = createGame({ rules: miniRules({ deck: ['nullified', 'nullified'], hooks: rules.hooks }), cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  stocked.drawCards(stocked.playerById('A'), 2);
+  assert.strictEqual(draws, 2);
+  const c = stocked.giveCard('A', 'nullified', 'hand');
+  stocked.playCard('A', c.uid, {});
+  assert.strictEqual(stocked.playerById('A').resources.hp, 10, 'cancelled card had no effect');
+});
+
+check('card.move moves instances between zones; instances carry meta', () => {
+  const defs = {
+    token: { id: 'token', name: 'token', afterPlay: 'field', effects: [] },
+    sweep: { id: 'sweep', name: 'sweep', effects: [{ op: 'card.move', from: 'field', to: 'discard', target: 'self', which: 'all' }] },
+  };
+  const g = createGame({ rules: miniRules(), cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  const t = g.giveCard('A', 'token', 'hand');
+  assert.strictEqual(typeof t.meta, 'object');
+  g.playCard('A', t.uid, {});
+  assert.strictEqual(g.playerById('A').zones.field.length, 1);
+  const s = g.giveCard('A', 'sweep', 'hand');
+  g.playCard('A', s.uid, {});
+  assert.strictEqual(g.playerById('A').zones.field.length, 0);
+  assert.ok(g.playerById('A').zones.discard.some((c) => c.defId === 'token'));
+});
+
 console.log('\nALL PASS (' + passed + ' checks)');

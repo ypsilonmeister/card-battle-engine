@@ -93,3 +93,5 @@
 - 人権版の載せ替え時期
 - メガバンク仕様の変換は 2026-12-24 に完了。変換で見つかった穴3件は同日にエンジンへ取り込み済み: ①フェイズの oncePerRound (環境山札をラウンドに1回だけ発動) ②resource.add の deltaTo/deltaScale (実際に適用された変化量を別資源へ流す。「貢献＝実際の削減量」が宣言形で書ける) ③cpu の scoreHint (custom 効果の価値をカードデータ側で宣言できる)
 - メガバンク版の正本は 2026-12-25 に独立 repo ypsilonmeister/megabank-card-battle (非公開、エンジンは submodule で取り込み) へ移った。エンジン repo 内の games/megabank/ は、正本との二重管理とドリフトを避けるため同日に削除した。エンジン repo の公開見本はトランプ版のみ
+- 人権版 Issue #30 の不足リストから、汎用的な6件を 2026-12-25 に取り込み済み: ①api.rng の公開 (custom ハンドラでもシード決定論を保てる) ②playCondition の配列 (AND) 対応 (effect.when も同じ) ③決着後の効果停止 (playCard・遅延効果など全経路で state.over を見て止まる) ④ドロー系フック (hooks.onDraw / onDeckEmpty / onHandOverflow と rules.handLimit) ⑤カードプレイの差し止め (hooks.beforeCardEffects が {cancel:true} を返すと効果だけ無効化。コストと移動は発生する) ⑥card.move 効果語彙とカード実体の meta (付随状態の入れ物)
+- 取り込まないもの: CPU の多手探索 (リーサル探索など) とキャラクター別 policy はゲーム固有の AI として各ゲーム側に残す。エンジンの cpu.js は単純な評価器のままにする (人権版の CPU が独自実装のまま残るのは、この線引きによる)

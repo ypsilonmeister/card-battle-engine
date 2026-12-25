@@ -77,7 +77,7 @@ function createGame(config) {
     return (defIds || []).map(function (defId) {
       if (!cardDefs[defId]) throw new Error('unknown card def: ' + defId);
       state.uidSeq += 1;
-      return { uid: 'c' + state.uidSeq, defId: defId };
+      return { uid: 'c' + state.uidSeq, defId: defId, meta: {} };
     });
   }
 
@@ -190,6 +190,8 @@ function createGame(config) {
 
   function evalCondition(cond, ctx, opts) {
     if (!cond) return true;
+    if (Array.isArray(cond)) return cond.every(function (c) { return evalCondition(c, ctx, opts); }); // array = AND
+
     const targets = resolveTargets(cond.target || 'self', ctx, opts);
     if (!targets.length) return false;
     const value = getResource(targets[0], cond.resource);
@@ -200,9 +202,13 @@ function createGame(config) {
 
   // ---------- effects ----------
   function applyEffect(effect, ctx, opts, depth) {
+    if (state.over) return; // once the game is decided, no further effects run
     if (effect.when && !evalCondition(effect.when, ctx, opts)) return;
     const times = effect.times || 1;
-    for (let i = 0; i < times; i++) applyEffectOnce(effect, ctx, opts, depth);
+    for (let i = 0; i < times; i++) {
+      if (state.over) return;
+      applyEffectOnce(effect, ctx, opts, depth);
+    }
   }
 
   function applyEffectOnce(effect, ctx, opts, depth) {
@@ -252,6 +258,23 @@ function createGame(config) {
         });
         break;
       }
+      case 'card.move': {
+        // move card instances between one player's zones.
+        // { from, to, target?, which?: 'last'|'first'|'random'|'all', amount? }
+        const targets = resolveTargets(effect.target, ctx, opts);
+        targets.forEach(function (t) {
+          const from = t.zones[effect.from]; const to = t.zones[effect.to];
+          if (!from || !to) return;
+          const count = effect.which === 'all' ? from.length : (effect.amount || 1);
+          for (let i = 0; i < count && from.length; i++) {
+            let idx = from.length - 1;
+            if (effect.which === 'first') idx = 0;
+            if (effect.which === 'random') idx = Math.floor(rng() * from.length);
+            to.push(from.splice(idx, 1)[0]);
+          }
+        });
+        break;
+      }
       case 'state.add': {
         const targets = resolveTargets(effect.target, ctx, opts);
         targets.forEach(function (t) {
@@ -290,8 +313,20 @@ function createGame(config) {
 
   function drawCards(player, n) {
     for (let i = 0; i < n; i++) {
-      if (!player.zones.deck.length) { checkWin(); return; }
-      player.zones.hand.push(player.zones.deck.pop());
+      if (!player.zones.deck.length) {
+        if (rules.hooks && rules.hooks.onDeckEmpty) rules.hooks.onDeckEmpty(api, player);
+        checkWin();
+        return;
+      }
+      const card = player.zones.deck.pop();
+      player.zones.hand.push(card);
+      if (rules.hooks && rules.hooks.onDraw) rules.hooks.onDraw(api, player, card);
+      if (rules.handLimit != null && player.zones.hand.length > rules.handLimit) {
+        if (rules.hooks && rules.hooks.onHandOverflow) rules.hooks.onHandOverflow(api, player);
+        else while (player.zones.hand.length > rules.handLimit && player.zones.discard) {
+          player.zones.discard.push(player.zones.hand.pop());
+        }
+      }
     }
   }
 
@@ -440,7 +475,15 @@ function createGame(config) {
     state.activity[playerId].played += 1;
     log({ type: 'play', player: playerId, card: instance.defId });
     const ctx = { source: player, actor: player };
-    (def.effects || []).forEach(function (e) { applyEffect(e, ctx, opts, 0); });
+    // intercept: a rules hook may cancel the card's effects (e.g. a negation card).
+    // The cost stays paid and the card still goes to its afterPlay zone.
+    let cancelled = false;
+    if (rules.hooks && rules.hooks.beforeCardEffects) {
+      const verdict = rules.hooks.beforeCardEffects(api, player, instance, def);
+      if (verdict && verdict.cancel) cancelled = true;
+    }
+    if (cancelled) log({ type: 'play.cancelled', player: playerId, card: instance.defId });
+    else (def.effects || []).forEach(function (e) { if (!state.over) applyEffect(e, ctx, opts, 0); });
     const dest = def.afterPlay || 'discard';
     if (player.zones[dest]) player.zones[dest].push(instance);
     checkWin();
@@ -457,6 +500,7 @@ function createGame(config) {
 
   const api = {
     state: state, rules: rules, cardDefs: cardDefs,
+    rng: rng, // exposed so custom handlers stay seed-deterministic
     start: start, playCard: playCard, canPlay: canPlay,
     advancePhase: advancePhase, currentPhase: currentPhase, currentPlayer: currentPlayer,
     playerById: playerById, opponentsOf: opponentsOf,
