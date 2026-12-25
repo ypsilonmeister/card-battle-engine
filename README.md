@@ -14,6 +14,13 @@ no win conditions. A game is three separate pieces of data —
 
 Swap the rules and cards, keep the engine, and you have a different game.
 
+## Battle screen template
+
+`template/battle-screen/` holds the shared battle-screen skeleton for games
+built on this engine (layout, rendering contract, and the FX contract:
+floating delta pills, persistent headlines, sound on by default), distilled
+from the series' shipped screens. New games start their screen from there.
+
 ## Sample: trump meaning-battle
 
 `games/trump/` is a complete sample built on an ordinary 52-card deck.
