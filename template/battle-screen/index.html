@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<!--
+  対戦画面テンプレート（人権カードバトルのレイアウトが正本）
+  使い方: この骨格をコピーし、<!-- GAME: ... --> の箇所を各ゲームの描画で埋める。
+  契約の詳細は同フォルダの README.md を参照。
+  必須要件: スマホでスクロールなし（390x844 / 360x740 で縦スクロールゼロ）。
+-->
+<html lang="ja" data-motion="normal">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><!-- GAME: タイトル --></title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; color: #f6f1e3; font-family: system-ui, "Hiragino Kaku Gothic ProN", sans-serif;
+    background:
+      radial-gradient(1200px 600px at 50% -10%, rgba(201,162,75,.10), rgba(0,0,0,0) 60%),
+      linear-gradient(180deg, #12161d 0%, #0b0f14 100%);
+  }
+  #app { height: 100dvh; display: flex; flex-direction: column; gap: 6px; padding: 8px; max-width: 1100px; margin: 0 auto; overflow: hidden; }
+  h1, .pname, #stage .head { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; }
+  h1 { font-size: 17px; margin: 0; color: #f0d890; letter-spacing: .04em; }
+  .sub { font-size: 11px; color: #c9c0ad; }
+
+  /* Header: emblem + title | turn badge + toggles */
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid rgba(201,162,75,.35); padding-bottom: 5px; }
+  .hdr-controls { display: flex; gap: 4px; align-items: center; }
+  #turn-badge { padding: 3px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800; background: #1e242d; border: 1px solid rgba(201,162,75,.55); color: #ebd07f; white-space: nowrap; }
+  .hdr-toggle { background: #242b36; border: 1px solid rgba(201,162,75,.4); color: #f6f1e3; border-radius: 8px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; }
+
+  /* Panels */
+  #shared, .panel { background: rgba(17,21,27,.82); border: 1px solid rgba(201,162,75,.30); border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.35); padding: 6px 8px; }
+  #opponents { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  @media (max-width: 820px) { #opponents { grid-template-columns: 1fr; } }
+  .panel.me { border: 1px solid rgba(201,162,75,.55); display: flex; flex-direction: column; }
+  .panel.me .fields { order: -1; } /* プレイヤーは場を上、ステータスを下（人権版の並び） */
+  .avatar { width: 48px; height: 48px; border-radius: 50%; overflow: hidden; flex: 0 0 auto; border: 2px solid #888; box-shadow: 0 0 0 2px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.5); }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+  .avatar.turn-on { animation: fxTurnGlow 1.6s ease-in-out infinite; }
+  @keyframes fxTurnGlow { 0%,100% { box-shadow: 0 0 0 2px rgba(0,0,0,.45), 0 0 0 4px rgba(255,215,94,.25); } 50% { box-shadow: 0 0 0 2px rgba(0,0,0,.45), 0 0 14px 5px rgba(255,215,94,.75); } }
+  .fields { background: rgba(13,16,21,.75); border: 1px solid rgba(201,162,75,.22); border-radius: 9px; padding: 4px 6px; min-height: 30px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .fchip { border: 1px dashed rgba(201,162,75,.45); background: rgba(255,255,255,.05); border-radius: 7px; padding: 2px 8px; font-size: 11px; }
+  .fchip.empty { opacity: .55; }
+
+  /* Battle bar: headline + recent log | end-turn */
+  #battlebar { display: flex; gap: 6px; align-items: stretch; }
+  #stage { flex: 1 1 auto; min-width: 0; background: rgba(26,31,40,.92); border: 1px solid rgba(201,162,75,.45); border-radius: 12px; padding: 6px 10px; min-height: 58px; }
+  #stage .head { font-size: 19px; font-weight: 800; color: #f6e3a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #stage .head.ev { color: #ff9d5c; }
+  #stage .latest { font-size: 11px; color: #c3baa8; max-height: 36px; overflow-y: auto; line-height: 1.4; margin-top: 2px; }
+  .fx-head-in { animation: fxHeadIn .28s ease-out; display: inline-block; }
+  @keyframes fxHeadIn { 0% { opacity: 0; transform: scale(.9); } 100% { opacity: 1; transform: scale(1); } }
+  .bb-actions { display: flex; flex-direction: column; gap: 4px; }
+  #end-turn { flex: 1 1 auto; padding: 0 20px; border-radius: 9px; cursor: pointer; font-family: "Hiragino Mincho ProN", serif; font-weight: 900; font-size: 14.5px; background: linear-gradient(180deg, #e9c879, #c9a24b); color: #261e14; border: 1px solid #8a6d2f; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+  #end-turn:disabled { filter: grayscale(.7); opacity: .45; cursor: default; }
+  .ghost { background: #242b36; border: 1px solid rgba(201,162,75,.4); color: #f6f1e3; border-radius: 8px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; }
+
+  /* Gauges */
+  .bar { display: inline-block; width: 120px; height: 9px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+  .bar > div { height: 100%; border-radius: 4px; }
+
+  /* Hand */
+  #my-hand { display: flex; gap: 6px; overflow-x: auto; padding: 4px 1px; scrollbar-width: none; }
+  .card { flex: 0 0 auto; width: 100px; min-height: 104px; border-radius: 10px; border: 1px solid #b8ab84; background: linear-gradient(180deg, #fdfbf3, #efe8d3); color: #22242a; box-shadow: 0 3px 8px rgba(0,0,0,.4); padding: 5px 6px; cursor: pointer; position: relative; }
+  .card.selected { outline: 2px solid #ffd75e; outline-offset: 1px; }
+  .card.unplayable { opacity: .45; cursor: default; }
+
+  /* FX: floating delta pills + disaster flash (see README "FX contract") */
+  #fx-layer { position: fixed; left: 50%; top: 118px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: none; z-index: 60; }
+  .fx-pill { padding: 5px 16px; border-radius: 999px; font-weight: 900; font-size: 16px; color: #fff; background: #444; border: 2px solid rgba(255,255,255,.65); box-shadow: 0 6px 18px rgba(0,0,0,.55); white-space: nowrap; animation: fxPill 2.6s ease-out forwards; }
+  .fx-pill.good { background: #14532d; border-color: #6fd598; }
+  .fx-pill.bad { background: #5c1618; border-color: #f0a5a5; }
+  .fx-pill.note { background: #5a4a12; border-color: #ffd75e; }
+  @keyframes fxPill { 0% { opacity: 0; transform: translateY(10px) scale(.85); } 15% { opacity: 1; transform: translateY(0) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-24px) scale(1); } }
+  #flash { position: fixed; inset: 0; pointer-events: none; z-index: 55; opacity: 0; background: radial-gradient(ellipse at center, rgba(255,60,40,0) 40%, rgba(255,60,40,.38) 100%); }
+  #flash.fx-flash { animation: fxFlash .85s ease-out; }
+  @keyframes fxFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+  .fx-val-pop { animation: fxValPop .55s cubic-bezier(.22,1,.36,1); display: inline-block; }
+  @keyframes fxValPop { 0% { transform: scale(1); } 40% { transform: scale(1.55); } 100% { transform: scale(1); } }
+  html[data-motion="reduced"] .fx-pill { animation-duration: .1s; }
+  html[data-motion="reduced"] .avatar.turn-on { animation: none; }
+
+  /* Compact screens: keep zero vertical scroll */
+  @media (max-width: 639px) {
+    .avatar { width: 40px; height: 40px; }
+    #stage .head { font-size: 15px; }
+    #stage { min-height: 50px; }
+    .card { width: 92px; min-height: 96px; }
+    .sub { display: none; }
+  }
+  @media (max-height: 780px) {
+    .avatar { width: 36px; height: 36px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div>
+      <h1><!-- GAME: emblem + タイトル --></h1>
+      <span class="sub"><!-- GAME: 芯の一文 --></span>
+    </div>
+    <div class="hdr-controls">
+      <span id="turn-badge">R 1</span>
+      <button type="button" id="sound-toggle" class="hdr-toggle" aria-pressed="true">音 ON</button>
+      <button type="button" id="motion-toggle" class="hdr-toggle" aria-pressed="false">動き 通常</button>
+    </div>
+  </header>
+
+  <!-- GAME: 共有リソース（評判リソースのゲージ等）。値は data-metric="shared:<key>" を付ける -->
+  <div id="shared"></div>
+
+  <!-- GAME: 対戦相手（2人以上ならグリッドに並ぶ）。各パネルは renderPanel(id) が埋める -->
+  <div id="opponents">
+    <div class="panel" id="panel-B"></div>
+    <div class="panel" id="panel-C"></div>
+  </div>
+
+  <div id="battlebar">
+    <div id="stage"><div class="head">対戦開始</div><div class="latest"></div></div>
+    <div class="bb-actions">
+      <button type="button" id="end-turn">ターン終了</button>
+      <button type="button" id="log-btn" class="ghost">履歴</button>
+    </div>
+  </div>
+
+  <!-- GAME: プレイヤー。場（.fields）が上、ステータス行、手札（#my-hand）の順 -->
+  <div class="panel me" id="panel-A"></div>
+
+  <div class="controls">
+    <button type="button" id="restart" class="ghost">最初から</button>
+    <span id="status"></span>
+  </div>
+</div>
+
+<div id="flash"></div>
+<div id="fx-layer"></div>
+<div id="detail"><!-- GAME: カード詳細シート --></div>
+<dialog id="result-modal"><!-- GAME: リザルト内訳 --></dialog>
+<dialog id="log-modal"><div id="log"></div></dialog>
+
+<!-- GAME: engine.js / cpu.js / rules.js / cards.js / 画面スクリプト -->
+</body>
+</html>
