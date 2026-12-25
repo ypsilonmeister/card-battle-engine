@@ -91,4 +91,5 @@
 - ライセンス (先例は MIT が多い)
 - 見本ゲームの意味づけの数値と、正式タイトル
 - 人権版の載せ替え時期
-- メガバンク仕様の変換は 2026-12-24 に完了 (games/megabank/)。変換で見つかった穴3件は同日にエンジンへ取り込み済み: ①フェイズの oncePerRound (環境山札をラウンドに1回だけ発動) ②resource.add の deltaTo/deltaScale (実際に適用された変化量を別資源へ流す。「貢献＝実際の削減量」が宣言形で書ける) ③cpu の scoreHint (custom 効果の価値をカードデータ側で宣言できる)
+- メガバンク仕様の変換は 2026-12-24 に完了。変換で見つかった穴3件は同日にエンジンへ取り込み済み: ①フェイズの oncePerRound (環境山札をラウンドに1回だけ発動) ②resource.add の deltaTo/deltaScale (実際に適用された変化量を別資源へ流す。「貢献＝実際の削減量」が宣言形で書ける) ③cpu の scoreHint (custom 効果の価値をカードデータ側で宣言できる)
+- メガバンク版の正本は 2026-12-25 に独立 repo ypsilonmeister/megabank-card-battle (非公開、エンジンは submodule で取り込み) へ移った。エンジン repo 内の games/megabank/ は、正本との二重管理とドリフトを避けるため同日に削除した。エンジン repo の公開見本はトランプ版のみ
