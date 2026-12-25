@@ -47,7 +47,7 @@
   /* Battle bar: headline + recent log | end-turn */
   #battlebar { display: flex; gap: 6px; align-items: stretch; }
   #stage { flex: 1 1 auto; min-width: 0; background: rgba(26,31,40,.92); border: 1px solid rgba(201,162,75,.45); border-radius: 12px; padding: 6px 10px; min-height: 58px; }
-  #stage .head { font-size: 19px; font-weight: 800; color: #f6e3a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #stage .head { font-size: 19px; font-weight: 800; color: #f6e3a8; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #stage .head.ev { color: #ff9d5c; }
   #stage .latest { font-size: 11px; color: #c3baa8; max-height: 36px; overflow-y: auto; line-height: 1.4; margin-top: 2px; }
   .fx-head-in { animation: fxHeadIn .28s ease-out; display: inline-block; }
@@ -62,7 +62,7 @@
   .bar > div { height: 100%; border-radius: 4px; }
 
   /* Hand */
-  #my-hand { display: flex; gap: 6px; overflow-x: auto; padding: 4px 1px; scrollbar-width: none; }
+  #my-hand { display: flex; gap: 6px; overflow-x: auto; padding: 4px 1px; scrollbar-width: none; width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; }
   .card { flex: 0 0 auto; width: 100px; min-height: 104px; border-radius: 10px; border: 1px solid #b8ab84; background: linear-gradient(180deg, #fdfbf3, #efe8d3); color: #22242a; box-shadow: 0 3px 8px rgba(0,0,0,.4); padding: 5px 6px; cursor: pointer; position: relative; }
   .card.selected { outline: 2px solid #ffd75e; outline-offset: 1px; }
   .card.unplayable { opacity: .45; cursor: default; }
