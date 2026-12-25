@@ -288,7 +288,7 @@ check('playCondition accepts an array (AND)', () => {
   assert.strictEqual(g.canPlay(a, c).ok, true);
 });
 
-check('once the game is over, the rest of the played card effects do not run', () => {
+check('a card chain resolves fully, then the game is judged once (chain-atomic)', () => {
   const rules = miniRules({ resources: [
     { id: 'hp', scope: 'player', initial: 10, min: 0, max: 99 },
     { id: 'marker', scope: 'player', initial: 0, min: 0, max: 99 },
@@ -301,8 +301,76 @@ check('once the game is over, the rest of the played card effects do not run', (
   const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
   const c = g.giveCard('A', 'finisher', 'hand');
   g.playCard('A', c.uid, {});
+  // the whole chain applies (marker +5) and only then is the win judged
+  assert.strictEqual(g.playerById('A').resources.marker, 5);
   assert.strictEqual(g.state.over, true);
-  assert.strictEqual(g.playerById('A').resources.marker, 0);
+  assert.strictEqual(g.state.winner, 'A');
+});
+
+// Regression (megabank W-743): one card reaching severity 0 AND credit 0 in the
+// same chain must be judged on the final state: all-lose beats the recovery win.
+check('regression: severity 0 and credit 0 in one chain resolves to all-lose', () => {
+  const rules = {
+    resources: [
+      { id: 'severity', scope: 'shared', initial: 5, min: 0, max: 99 },
+      { id: 'credit', scope: 'shared', initial: 2, min: 0, max: 99 },
+      { id: 'contribution', scope: 'player', initial: 0, min: 0, max: 99 },
+    ],
+    playerZones: ['deck', 'hand', 'field', 'discard'],
+    environmentZones: ['deck', 'discard'],
+    phases: [{ id: 'main', actor: 'current' }],
+    initialHand: 0, deck: [],
+    winConditions: [{ id: 'judge', check: function (state) {
+      if (state.shared.resources.credit <= 0) return { winner: 'all-lose' };
+      if (state.shared.resources.severity <= 0) {
+        let best = null;
+        state.players.forEach((p) => { if (!best || p.resources.contribution > best.resources.contribution) best = p; });
+        return { winner: best.id };
+      }
+      return null;
+    } }],
+  };
+  const defs = { reboot: { id: 'reboot', name: 'reboot', effects: [
+    { op: 'resource.add', resource: 'severity', amount: -5, target: 'self' },
+    { op: 'resource.add', resource: 'credit', amount: -2, target: 'self' },
+    { op: 'resource.add', resource: 'contribution', amount: 2, target: 'self' },
+  ] } };
+  const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  const c = g.giveCard('A', 'reboot', 'hand');
+  g.playCard('A', c.uid, {});
+  assert.strictEqual(g.state.over, true);
+  assert.strictEqual(g.state.winner, 'all-lose');
+});
+
+// Regression (megabank W-743): a handler that lowers severity and only then adds
+// contribution must be judged on the final contribution standings.
+check('regression: winner is decided by the final score after contribution lands', () => {
+  const rules = {
+    resources: [
+      { id: 'severity', scope: 'shared', initial: 3, min: 0, max: 99 },
+      { id: 'contribution', scope: 'player', initial: 0, min: 0, max: 99 },
+    ],
+    playerZones: ['deck', 'hand', 'field', 'discard'],
+    phases: [{ id: 'main', actor: 'current' }],
+    initialHand: 0, deck: [],
+    handlers: { restore: function (api, ctx) {
+      api.addResource(ctx.actor, 'severity', -3);
+      api.addResource(ctx.actor, 'contribution', 3);
+    } },
+    winConditions: [{ id: 'judge', check: function (state) {
+      if (state.shared.resources.severity > 0) return null;
+      let best = null;
+      state.players.forEach((p) => { if (!best || p.resources.contribution > best.resources.contribution) best = p; });
+      return { winner: best.id };
+    } }],
+  };
+  const defs = { rollback: { id: 'rollback', name: 'rollback', effects: [{ op: 'custom', handler: 'restore' }] } };
+  const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }], seed: 5 });
+  g.setResource(g.playerById('A'), 'contribution', 5);
+  g.setResource(g.playerById('B'), 'contribution', 6);
+  const c = g.giveCard('A', 'rollback', 'hand');
+  g.playCard('A', c.uid, {});
+  assert.strictEqual(g.state.winner, 'A', 'A reaches 8 after the handler completes');
 });
 
 check('onDraw hook fires; beforeCardEffects can cancel a card', () => {

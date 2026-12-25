@@ -131,7 +131,9 @@ function createGame(config) {
       }
       log({ type: 'resource', resource: resourceId, owner: def.scope === 'shared' ? 'shared' : owner.id, from: before, to: v });
       fireReactions(resourceId, delta, ctx, depth || 0);
-      checkWin();
+      // Win checks are deferred while an effect chain is resolving: a card's
+      // effects are judged on the state after the whole chain, not mid-way.
+      if (!state.deferWin) checkWin();
     }
     return v;
   }
@@ -203,11 +205,17 @@ function createGame(config) {
   // ---------- effects ----------
   function applyEffect(effect, ctx, opts, depth) {
     if (state.over) return; // once the game is decided, no further effects run
-    if (effect.when && !evalCondition(effect.when, ctx, opts)) return;
-    const times = effect.times || 1;
-    for (let i = 0; i < times; i++) {
-      if (state.over) return;
-      applyEffectOnce(effect, ctx, opts, depth);
+    state.deferWin = (state.deferWin || 0) + 1;
+    try {
+      if (effect.when && !evalCondition(effect.when, ctx, opts)) return;
+      const times = effect.times || 1;
+      for (let i = 0; i < times; i++) {
+        if (state.over) return;
+        applyEffectOnce(effect, ctx, opts, depth);
+      }
+    } finally {
+      state.deferWin -= 1;
+      if (state.deferWin === 0) checkWin(); // one judgement per completed chain
     }
   }
 
@@ -311,11 +319,23 @@ function createGame(config) {
     }
   }
 
+  // A chain = all effects of one card (or one delayed batch). Win checks are
+  // deferred until the outermost chain completes, then judged once.
+  function applyChain(effects, ctx, opts) {
+    state.deferWin = (state.deferWin || 0) + 1;
+    try {
+      (effects || []).forEach(function (e) { if (!state.over) applyEffect(e, ctx, opts || {}, 0); });
+    } finally {
+      state.deferWin -= 1;
+      if (state.deferWin === 0) checkWin();
+    }
+  }
+
   function drawCards(player, n) {
     for (let i = 0; i < n; i++) {
       if (!player.zones.deck.length) {
         if (rules.hooks && rules.hooks.onDeckEmpty) rules.hooks.onDeckEmpty(api, player);
-        checkWin();
+        if (!state.deferWin) checkWin();
         return;
       }
       const card = player.zones.deck.pop();
@@ -387,7 +407,7 @@ function createGame(config) {
         const def = cardDefs[card.defId];
         log({ type: 'environment.play', card: card.defId });
         const ctx = { source: null, actor: currentPlayer() };
-        (def.effects || []).forEach(function (e) { applyEffect(e, ctx, {}, 0); });
+        applyChain(def.effects, ctx, {});
         if (state.environment.zones.discard) state.environment.zones.discard.push(card);
       }
     }
@@ -422,7 +442,7 @@ function createGame(config) {
     });
     ready.forEach(function (d) {
       const source = playerById(d.sourceId) || currentPlayer();
-      d.effects.forEach(function (e) { applyEffect(e, { source: source, actor: source }, {}, 0); });
+      applyChain(d.effects, { source: source, actor: source }, {});
     });
     // next non-eliminated player
     let guard = 0;
@@ -483,7 +503,7 @@ function createGame(config) {
       if (verdict && verdict.cancel) cancelled = true;
     }
     if (cancelled) log({ type: 'play.cancelled', player: playerId, card: instance.defId });
-    else (def.effects || []).forEach(function (e) { if (!state.over) applyEffect(e, ctx, opts, 0); });
+    else applyChain(def.effects, ctx, opts);
     const dest = def.afterPlay || 'discard';
     if (player.zones[dest]) player.zones[dest].push(instance);
     checkWin();
