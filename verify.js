@@ -406,4 +406,53 @@ check('card.move moves instances between zones; instances carry meta', () => {
   assert.ok(g.playerById('A').zones.discard.some((c) => c.defId === 'token'));
 });
 
+// Regression (megabank W-744): activity is per-round, so a later player in the
+// same round can target the player who moved the most earlier in that round.
+check('regression: mostActive sees earlier players within the same round', () => {
+  const defs = {
+    pump: { id: 'pump', name: 'pump', effects: [{ op: 'resource.add', resource: 'hp', amount: 5, target: 'self' }] },
+    snipe: { id: 'snipe', name: 'snipe', effects: [{ op: 'resource.add', resource: 'hp', amount: -3, target: 'mostActive' }] },
+  };
+  const rules = {
+    resources: [{ id: 'hp', scope: 'player', initial: 10, min: 0, max: 99 }],
+    playerZones: ['deck', 'hand', 'field', 'discard'],
+    phases: [{ id: 'main', actor: 'current' }],
+    initialHand: 0, deck: [], winConditions: [],
+  };
+  const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], seed: 5 });
+  g.start();
+  const pump = g.giveCard('A', 'pump', 'hand');
+  g.playCard('A', pump.uid, {}); // A moves 5 resource this round
+  g.advancePhase(); // -> B's turn (same round: A's activity must still be visible)
+  const snipe = g.giveCard('B', 'snipe', 'hand');
+  g.playCard('B', snipe.uid, {});
+  assert.strictEqual(g.playerById('A').resources.hp, 12, 'B sniped A (15 - 3), the most active this round');
+  assert.strictEqual(g.playerById('C').resources.hp, 10);
+});
+
+// Regression (megabank W-744): with everyone tied, mostActive must not be
+// pinned to the first seat.
+check('regression: mostActive ties are not pinned to the first opponent', () => {
+  const defs = {
+    snipe: { id: 'snipe', name: 'snipe', effects: [{ op: 'resource.add', resource: 'hp', amount: -3, target: 'mostActive' }] },
+  };
+  const rules = {
+    resources: [{ id: 'hp', scope: 'player', initial: 10, min: 0, max: 99 }],
+    playerZones: ['deck', 'hand', 'field', 'discard'],
+    phases: [{ id: 'main', actor: 'current' }],
+    initialHand: 0, deck: [], winConditions: [],
+  };
+  const hit = { A: 0, C: 0 };
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = createGame({ rules, cardDefs: defs, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], seed });
+    g.start();
+    g.advancePhase(); // -> B's turn, nobody has moved anything (all tied at 0)
+    const snipe = g.giveCard('B', 'snipe', 'hand');
+    g.playCard('B', snipe.uid, {});
+    if (g.playerById('A').resources.hp === 7) hit.A += 1;
+    if (g.playerById('C').resources.hp === 7) hit.C += 1;
+  }
+  assert.ok(hit.A > 0 && hit.C > 0, 'both opponents were chosen across seeds: ' + JSON.stringify(hit));
+});
+
 console.log('\nALL PASS (' + passed + ' checks)');

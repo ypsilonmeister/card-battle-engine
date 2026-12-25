@@ -173,14 +173,14 @@ function createGame(config) {
         opps.forEach(function (p) { if (getResource(p, resourceId) > getResource(best, resourceId)) best = p; });
         return [best];
       }
-      case 'mostActive': { // opponent who moved the most resources this turn
+      case 'mostActive': { // opponent who moved the most resources this round
         const opps = opponentsOf(actor);
         if (!opps.length) return [];
-        let best = opps[0];
-        opps.forEach(function (p) {
-          if (state.activity[p.id].resourceMoved > state.activity[best.id].resourceMoved) best = p;
-        });
-        return [best];
+        let bestValue = -1;
+        opps.forEach(function (p) { bestValue = Math.max(bestValue, state.activity[p.id].resourceMoved); });
+        const tied = opps.filter(function (p) { return state.activity[p.id].resourceMoved === bestValue; });
+        // ties are broken by the engine rng, not by seat order
+        return [tied[Math.floor(rng() * tied.length)]];
       }
       case 'randomOpponent': {
         const opps = opponentsOf(actor);
@@ -446,12 +446,18 @@ function createGame(config) {
     });
     // next non-eliminated player
     let guard = 0;
+    let wrapped = false;
     do {
       state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
       guard += 1;
-      if (state.currentPlayerIndex === 0) state.turn += 1;
+      if (state.currentPlayerIndex === 0) { state.turn += 1; wrapped = true; }
     } while (currentPlayer().eliminated && guard <= state.players.length);
-    Object.keys(state.activity).forEach(function (id) { state.activity[id] = { played: 0, resourceMoved: 0 }; });
+    // activity is counted per round: it resets only when the turn comes back
+    // to the first player, so later players in the round can still see who
+    // moved the most earlier in the same round (mostActive selector).
+    if (wrapped) {
+      Object.keys(state.activity).forEach(function (id) { state.activity[id] = { played: 0, resourceMoved: 0 }; });
+    }
     state.phaseIndex = 0;
     checkWin();
     if (!state.over) runPhaseEnter();
