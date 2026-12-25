@@ -5,55 +5,137 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>トランプ意味づけバトル — card-battle-engine demo</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #17351f; color: #f2f2e9; margin: 0; padding: 16px; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  .sub { opacity: .8; font-size: 13px; margin-bottom: 12px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .panel { background: rgba(255,255,255,.07); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
-  .card { background: #fdfdf8; color: #222; border-radius: 8px; width: 56px; height: 78px;
+  :root { --gold:#c9a24b; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { font-family: system-ui, sans-serif; background: #0d1420; color: #eef1f6; margin: 0; overflow: hidden; }
+  #app { height: 100dvh; max-width: 560px; margin: 0 auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  header { display: flex; align-items: center; gap: 8px; }
+  header .emblem { width: 30px; height: 30px; border-radius: 50%; background: #7a1f2b; color: #f5d7da;
+                   display: flex; align-items: center; justify-content: center; font-size: 15px; }
+  header h1 { font-size: 15px; margin: 0; }
+  header .core { font-size: 10px; opacity: .75; }
+  header .spacer { flex: 1; }
+  .badge { background: var(--gold); color: #1a1405; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 700; }
+  .tgl { background: #1a1f28; color: #eef1f6; border: 1px solid #c9a24b55; border-radius: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+  .panel { background: rgba(255,255,255,.05); border: 1px solid #c9a24b30; border-radius: 12px; padding: 8px 10px; }
+  .prow { display: flex; align-items: center; gap: 8px; }
+  .portrait { width: 48px; height: 48px; border-radius: 50%; background: #24304a; border: 2px solid #c9a24b55;
+              display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 17px; flex: none; }
+  .portrait.turn { box-shadow: 0 0 0 3px var(--gold), 0 0 14px #c9a24b88; }
+  .pname { font-weight: 700; font-size: 14px; }
+  .ptitle { font-size: 11px; opacity: .75; }
+  .metrics { font-size: 12px; margin-left: auto; text-align: right; }
+  .bar { height: 7px; background: #ffffff1c; border-radius: 99px; overflow: hidden; margin-top: 5px; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, #7fb069, #c9a24b); transition: width .35s; }
+  .fields { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; min-height: 30px; align-items: center; }
+  .fields .empty { font-size: 11px; opacity: .45; border: 1px dashed #ffffff30; border-radius: 8px; padding: 5px 9px; }
+  .battlebar { background: #1a1f28; border: 1px solid #c9a24b66; border-radius: 12px; padding: 8px 12px;
+               display: flex; align-items: center; gap: 10px; }
+  #stage { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 19px; font-weight: 700; color: var(--gold); flex: 1; min-width: 0; }
+  #stage.event { color: #ff9d5c; }
+  #recent-log { font-size: 11px; opacity: .8; white-space: pre-line; }
+  #end-turn { background: var(--gold); color: #1a1405; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 15px; font-weight: 700; cursor: pointer; flex: none; }
+  #end-turn:disabled { opacity: .35; cursor: default; }
+  .hand { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px; }
+  .card { background: #fdfdf8; color: #222; border-radius: 8px; width: 54px; height: 74px; flex: none;
           display: flex; flex-direction: column; align-items: center; justify-content: center;
-          font-size: 20px; font-weight: 700; cursor: pointer; border: 2px solid transparent; user-select: none; }
-  .card small { font-size: 10px; font-weight: 400; }
+          font-size: 19px; font-weight: 700; cursor: pointer; border: 2px solid transparent; user-select: none; }
+  .card small { font-size: 9px; font-weight: 400; }
   .card.red { color: #c0272d; }
   .card:hover { border-color: #ffd75e; }
-  .card.back { background: #7a1f2b; color: #f5d7da; cursor: default; }
-  .card.mini { width: 40px; height: 56px; font-size: 14px; cursor: default; }
-  button { background: #ffd75e; border: 0; border-radius: 8px; padding: 10px 18px; font-size: 15px; cursor: pointer; }
-  button:disabled { opacity: .4; cursor: default; }
-  #log { font-size: 12px; opacity: .85; white-space: pre-line; max-height: 140px; overflow-y: auto; }
-  .hp { font-weight: 700; }
-  #banner { font-size: 22px; font-weight: 800; color: #ffd75e; margin: 8px 0; min-height: 28px; }
+  .card.back { background: #7a1f2b; color: #f5d7da; cursor: default; width: 38px; height: 52px; font-size: 13px; }
+  .card.mini { width: 36px; height: 48px; font-size: 13px; cursor: default; }
+  .ops { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+  .ops button { background: #1a1f28; color: #eef1f6; border: 1px solid #c9a24b55; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .ops a { color: var(--gold); }
+  #fx-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .pill { position: absolute; left: 50%; transform: translateX(-50%); top: 64px; padding: 4px 14px; border-radius: 999px;
+          font-weight: 800; font-size: 15px; animation: floatUp 2.6s ease-out forwards; white-space: nowrap; }
+  .pill.good { background: #2e7d46; color: #eafff1; }
+  .pill.bad { background: #a02c2c; color: #ffecec; }
+  .pill.gold { background: var(--gold); color: #1a1405; }
+  @keyframes floatUp { 0% { opacity: 0; margin-top: 10px; } 12% { opacity: 1; margin-top: 0; } 75% { opacity: 1; } 100% { opacity: 0; margin-top: -26px; } }
+  #flash { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 0 transparent; opacity: 0; }
+  #flash.on { animation: flashA .85s ease-out; }
+  @keyframes flashA { 0% { opacity: 1; box-shadow: inset 0 0 90px 30px rgba(200,40,40,.55); } 100% { opacity: 0; } }
+  body.reduced * { animation: none !important; transition: none !important; }
+  .sub { font-size: 11px; opacity: .8; line-height: 1.5; }
 </style>
 </head>
 <body>
-<h1>トランプ意味づけバトル</h1>
-<div class="sub">
-  普通のトランプ52枚に勝手に意味を持たせた見本ゲームです。♠=相手にダメージ / ♥=回復 / ♦=運命を貯める（13で1枚引く） / ♣=毒を積む（相手ターン開始時にダメージ、半減）。<br>
-  Aは効果2回、J/Q/Kは場に残ります。同じ数字を4枚そろえると即勝利。<br>
-  このページは <a href="https://github.com/ypsilonmeister/card-battle-engine" style="color:#ffd75e">card-battle-engine</a> のデモで、エンジン本体はこのゲームの意味を何も知りません。
+<div id="app">
+  <header>
+    <div class="emblem">♠</div>
+    <div>
+      <h1>トランプ意味づけバトル</h1>
+      <div class="core">エンジンは、スペードが何なのかを知らない。</div>
+    </div>
+    <div class="spacer"></div>
+    <span class="badge" id="turn-badge">TURN 1</span>
+    <button class="tgl" id="sound-toggle" title="音">🔊</button>
+    <button class="tgl" id="motion-toggle" title="動き">🎞</button>
+  </header>
+
+  <div class="sub">
+    普通のトランプ52枚に勝手に意味を持たせた見本ゲーム。♠=ダメージ / ♥=回復 / ♦=運命（13で1枚引く） / ♣=毒（相手ターン開始時ダメージ、半減）。
+    Aは効果2回、J/Q/Kは場に残る。同じ数字4枚で即勝利。この画面はシリーズ共通の対戦画面テンプレート（template/battle-screen）に沿って組んであります。
+  </div>
+
+  <!-- 対戦相手パネル -->
+  <section class="panel" id="panel-cpu">
+    <div class="prow">
+      <div class="portrait" id="cpu-portrait">C</div>
+      <div>
+        <div class="pname">CPU</div>
+        <div class="ptitle">意味づけの番人</div>
+      </div>
+      <div class="metrics">
+        <span data-metric="cpu:hp"></span> ／ <span data-metric="cpu:fate"></span><br>
+        <span id="cpu-states"></span> 山札 <span id="cpu-deck"></span>
+      </div>
+    </div>
+    <div class="bar"><div id="cpu-hpbar"></div></div>
+    <div class="fields" id="cpu-field"></div>
+    <div class="fields" id="cpu-hand" style="min-height:0"></div>
+  </section>
+
+  <!-- 中央バトルバー -->
+  <div class="battlebar">
+    <div style="flex:1;min-width:0">
+      <div id="stage">対戦開始</div>
+      <div id="recent-log"></div>
+    </div>
+    <button id="end-turn">ターン終了</button>
+  </div>
+
+  <!-- プレイヤーパネル: 場 → ステータス → 手札 -->
+  <section class="panel" id="panel-you">
+    <div class="fields" id="my-field"></div>
+    <div class="prow" style="margin-top:4px">
+      <div class="portrait" id="my-portrait">あ</div>
+      <div>
+        <div class="pname">あなた</div>
+        <div class="ptitle">主権者</div>
+      </div>
+      <div class="metrics">
+        <span data-metric="you:hp"></span> ／ <span data-metric="you:fate"></span><br>
+        <span id="my-states"></span> 山札 <span id="my-deck"></span>
+      </div>
+    </div>
+    <div class="bar"><div id="my-hpbar"></div></div>
+    <div class="hand" id="my-hand"></div>
+  </section>
+
+  <div class="ops">
+    <button id="restart">最初から</button>
+    <span id="status"></span>
+    <span style="flex:1"></span>
+    <a href="https://github.com/ypsilonmeister/card-battle-engine">card-battle-engine</a>
+  </div>
 </div>
-
-<div id="banner"></div>
-
-<div class="panel">
-  <div>CPU <span class="hp" id="cpu-hp"></span> <span id="cpu-states"></span></div>
-  <div class="row" id="cpu-hand"></div>
-  <div class="row" id="cpu-field" style="margin-top:6px"></div>
-</div>
-
-<div class="panel">
-  <div>あなた <span class="hp" id="my-hp"></span> <span id="my-states"></span></div>
-  <div class="row" id="my-field" style="margin-bottom:6px"></div>
-  <div class="row" id="my-hand"></div>
-</div>
-
-<div class="row">
-  <button id="end-turn">ターン終了</button>
-  <button id="restart">最初から</button>
-  <span id="status"></span>
-</div>
-
-<div class="panel"><div id="log"></div></div>
+<div id="flash"></div>
+<div id="fx-layer"></div>
 
 <script src="engine.js"></script>
 <script src="cpu.js"></script>
@@ -64,6 +146,48 @@
   var CPU_PROFILE = { weights: { hp: 1, fate: 0.4, draw: 0.5, state: 0.4 } };
   var game = null;
   var busy = false;
+  var prevMetrics = {};
+  var headline = '対戦開始';
+
+  // --- FX contract: sound (WebAudio, default ON), motion toggle ---
+  var soundOn = localStorage.getItem('trump.sound') !== '0';
+  var reduced = localStorage.getItem('trump.motion') === 'reduced';
+  var actx = null;
+  function beep(freq, dur, type) {
+    if (!soundOn) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.type = type || 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.12, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+      o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+    } catch (e) { /* no audio */ }
+  }
+  function applyToggles() {
+    document.getElementById('sound-toggle').textContent = soundOn ? '🔊' : '🔇';
+    document.body.classList.toggle('reduced', reduced);
+  }
+  document.getElementById('sound-toggle').addEventListener('click', function () {
+    soundOn = !soundOn; localStorage.setItem('trump.sound', soundOn ? '1' : '0'); applyToggles(); if (soundOn) beep(660, 0.12);
+  });
+  document.getElementById('motion-toggle').addEventListener('click', function () {
+    reduced = !reduced; localStorage.setItem('trump.motion', reduced ? 'reduced' : 'full'); applyToggles();
+  });
+
+  function pill(text, kind, delay) {
+    if (reduced) return;
+    var el = document.createElement('div');
+    el.className = 'pill ' + kind; el.textContent = text;
+    el.style.top = (64 + (delay || 0) * 34) + 'px';
+    document.getElementById('fx-layer').appendChild(el);
+    setTimeout(function () { el.remove(); }, 2700);
+  }
+  function flash() {
+    if (reduced) return;
+    var f = document.getElementById('flash');
+    f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  }
 
   function newGame() {
     var defs = TrumpCards.buildCards();
@@ -76,7 +200,9 @@
     game.start();
     game.advancePhase(); // draw -> main
     busy = false;
-    render();
+    prevMetrics = {};
+    headline = '対戦開始';
+    render(true);
   }
 
   function cardEl(instance, opts) {
@@ -93,19 +219,53 @@
     return p.states.map(function (s) { return '☠毒' + s.magnitude; }).join(' ');
   }
 
-  function render() {
+  function metrics() {
+    var you = game.playerById('you'), cpu = game.playerById('cpu');
+    return {
+      'you:hp': you.resources.hp, 'you:fate': you.resources.fate,
+      'cpu:hp': cpu.resources.hp, 'cpu:fate': cpu.resources.fate,
+    };
+  }
+
+  // FX: compare metrics before/after render and float the deltas as pills
+  function emitDeltaFx(next) {
+    var n = 0;
+    Object.keys(next).forEach(function (key) {
+      var prev = prevMetrics[key];
+      if (prev === undefined || prev === next[key]) return;
+      var d = next[key] - prev;
+      var id = key.split(':')[0], res = key.split(':')[1];
+      var label = (id === 'you' ? 'あなた' : 'CPU') + ' ' + (res === 'hp' ? 'HP' : '運命');
+      var good = (id === 'you' && d > 0) || (id === 'cpu' && res === 'hp' && d < 0);
+      var bad = (id === 'you' && res === 'hp' && d < 0) || (id === 'cpu' && d > 0);
+      pill(label + ' ' + (d > 0 ? '+' : '') + d, good ? 'good' : bad ? 'bad' : 'gold', n++);
+      if (key === 'you:hp' && d < 0) { flash(); beep(160, 0.25, 'sawtooth'); }
+      if (key === 'cpu:hp' && d < 0) beep(520, 0.12);
+    });
+    prevMetrics = next;
+  }
+
+  function render(silent) {
     var you = game.playerById('you');
     var cpu = game.playerById('cpu');
-    document.getElementById('my-hp').textContent = 'HP ' + you.resources.hp + ' / 運命 ' + you.resources.fate + ' / 山札 ' + you.zones.deck.length;
-    document.getElementById('cpu-hp').textContent = 'HP ' + cpu.resources.hp + ' / 運命 ' + cpu.resources.fate + ' / 山札 ' + cpu.zones.deck.length;
+    var m = metrics();
+    document.querySelector('[data-metric="you:hp"]').textContent = 'HP ' + m['you:hp'];
+    document.querySelector('[data-metric="you:fate"]').textContent = '運命 ' + m['you:fate'];
+    document.querySelector('[data-metric="cpu:hp"]').textContent = 'HP ' + m['cpu:hp'];
+    document.querySelector('[data-metric="cpu:fate"]').textContent = '運命 ' + m['cpu:fate'];
+    document.getElementById('my-deck').textContent = you.zones.deck.length;
+    document.getElementById('cpu-deck').textContent = cpu.zones.deck.length;
     document.getElementById('my-states').textContent = statesText(you);
     document.getElementById('cpu-states').textContent = statesText(cpu);
+    document.getElementById('my-hpbar').style.width = Math.max(0, m['you:hp']) / 30 * 100 + '%';
+    document.getElementById('cpu-hpbar').style.width = Math.max(0, m['cpu:hp']) / 30 * 100 + '%';
+    document.getElementById('turn-badge').textContent = 'TURN ' + game.state.turn;
+    document.getElementById('my-portrait').classList.toggle('turn', !game.state.over && game.currentPlayer().id === 'you');
+    document.getElementById('cpu-portrait').classList.toggle('turn', !game.state.over && game.currentPlayer().id === 'cpu');
 
     var myHand = document.getElementById('my-hand');
     myHand.innerHTML = '';
-    you.zones.hand.forEach(function (c) {
-      myHand.appendChild(cardEl(c, { onClick: playMine }));
-    });
+    you.zones.hand.forEach(function (c) { myHand.appendChild(cardEl(c, { onClick: playMine })); });
     var cpuHand = document.getElementById('cpu-hand');
     cpuHand.innerHTML = '';
     cpu.zones.hand.forEach(function () {
@@ -115,36 +275,45 @@
     });
     var myField = document.getElementById('my-field');
     myField.innerHTML = '';
+    if (!you.zones.field.length) myField.innerHTML = '<span class="empty">場は空です</span>';
     you.zones.field.forEach(function (c) { myField.appendChild(cardEl(c, { mini: true })); });
     var cpuField = document.getElementById('cpu-field');
     cpuField.innerHTML = '';
+    if (!cpu.zones.field.length) cpuField.innerHTML = '<span class="empty">場は空です</span>';
     cpu.zones.field.forEach(function (c) { cpuField.appendChild(cardEl(c, { mini: true })); });
 
-    var banner = document.getElementById('banner');
+    var stage = document.getElementById('stage');
     if (game.state.over) {
-      banner.textContent = game.state.winner === 'you' ? '🏆 あなたの勝ちです' :
+      stage.textContent = game.state.winner === 'you' ? '🏆 あなたの勝ちです' :
         game.state.winner === 'cpu' ? 'CPUの勝ちです' : '決着がつきました';
-    } else banner.textContent = '';
+      stage.classList.remove('event');
+    } else {
+      stage.textContent = headline;
+      stage.classList.remove('event');
+    }
 
     document.getElementById('status').textContent =
-      game.state.over ? '' : (game.currentPlayer().id === 'you' ? 'あなたのターン（ターン ' + game.state.turn + '）' : 'CPUのターンです');
+      game.state.over ? '' : (game.currentPlayer().id === 'you' ? 'あなたのターン' : 'CPUのターンです');
     document.getElementById('end-turn').disabled = busy || game.state.over || game.currentPlayer().id !== 'you';
 
-    var lines = game.state.log.slice(-9).map(function (e) {
+    var lines = game.state.log.slice(-3).map(function (e) {
       if (e.type === 'play') return (e.player === 'you' ? 'あなた' : 'CPU') + ' が ' + game.cardDefs[e.card].name + ' を出した';
       if (e.type === 'end') return '対戦終了';
       if (e.type === 'phase') return '— ターン ' + e.turn + ' / ' + (e.player === 'you' ? 'あなた' : 'CPU') + ' —';
       return '';
     }).filter(Boolean);
-    document.getElementById('log').textContent = lines.join('\n');
+    document.getElementById('recent-log').textContent = lines.join('\n');
+
+    if (!silent) emitDeltaFx(m); else prevMetrics = m;
   }
 
   function playMine(instance) {
     if (busy || game.state.over || game.currentPlayer().id !== 'you') return;
     var result = game.playCard('you', instance.uid, { targetPlayerId: 'cpu' });
     if (!result.ok) return;
+    headline = 'あなた が ' + game.cardDefs[instance.defId].name + ' を発動！';
+    beep(440, 0.1);
     render();
-    if (game.state.over) render();
   }
 
   function endTurn() {
@@ -165,16 +334,19 @@
       game.advancePhase(); // main -> end of CPU turn; your draw phase runs
       if (!game.state.over) game.advancePhase(); // draw -> main (you)
       busy = false;
+      headline = 'あなたのターン';
       render();
       return;
     }
     game.playCard('cpu', choice.uid, { targetPlayerId: 'you' });
+    headline = 'CPU が ' + game.cardDefs[choice.defId].name + ' を発動！';
     render();
     setTimeout(function () { cpuPlay(count + 1); }, 550);
   }
 
   document.getElementById('end-turn').addEventListener('click', endTurn);
   document.getElementById('restart').addEventListener('click', newGame);
+  applyToggles();
   newGame();
 })();
 </script>
