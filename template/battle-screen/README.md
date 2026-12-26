@@ -72,3 +72,14 @@
   詳細と変化予測 → 発動、戻るで何も変わらない。確定しない予測は過剰に断定しない。
 
 APIとサンプルは [README](../../README.md#optional-state-readouts-status-preview-and-reasons)。
+
+### 成立したコンボ・逆転・大技（任意）
+
+`moment.js` / `moment.css` を追加。既存のメッセージ欄で
+`const moment = CardBattleMoment.create({host: document.getElementById('battle-feedback'), motion: () => motionEnabled});`
+と初期化する。ルール解決後に実際に成立した公開イベントだけを
+`moment.show({kind:'combo',title:'連携成立',detail:'追加効果で信用 +2'})`
+で表示する。通常の feedback は先に clear し、視覚演出を重ねない。
+場・ログにも結果を残し、新規ゲームでは moment.clear()。逆転は実際の
+優勢条件の変化、大技は実際の効果が基準。レイアウト、操作継続と
+OS・ゲーム両方の動き軽減設定をテストする。

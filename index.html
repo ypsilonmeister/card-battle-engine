@@ -74,6 +74,7 @@
 </style>
 <link rel="stylesheet" href="feedback.css">
 <link rel="stylesheet" href="readout.css">
+<link rel="stylesheet" href="moment.css">
 </head>
 <body>
 <div id="app">
@@ -160,6 +161,7 @@
 
 <script src="feedback.js"></script>
 <script src="readout.js"></script>
+<script src="moment.js"></script>
 <script src="engine.js"></script>
 <script src="cpu.js"></script>
 <script src="games/trump/cards.js"></script>
@@ -177,6 +179,7 @@
   var reduced = localStorage.getItem('trump.motion') === 'reduced';
   var actx = null, cpuTimer, terminalShown = false;
   var feedback = CardBattleFeedback.create({ motion: function () { return !reduced; }, host: document.getElementById('sample-feedback') });
+  var moment = CardBattleMoment.create({ motion: function () { return !reduced; }, host: document.getElementById('sample-feedback') });
   var preview = document.getElementById('preview-dialog'), selected = null;
   document.getElementById('preview-cancel').addEventListener('click', function () { preview.close(); });
   preview.addEventListener('close', function () { selected = null; });
@@ -221,7 +224,7 @@
 
   function newGame() {
     clearTimeout(cpuTimer);
-    terminalShown = false; feedback.clear(); if (preview.open) preview.close(); selected = null;
+    terminalShown = false; feedback.clear(); moment.clear(); if (preview.open) preview.close(); selected = null;
     var defs = TrumpCards.buildCards();
     game = CardBattleEngine.createGame({
       rules: TrumpRules.buildRules(TrumpCards.buildDeckIds()),
@@ -385,20 +388,37 @@
       beat = { title: stage.textContent, detail: reason, tone: game.state.winner === 'you' ? 'good' : 'bad' };
     }
     if (beat) {
-      beat.major = true; beat.changes = changed; feedback.show(beat);
+      moment.clear(); beat.major = true; beat.changes = changed; feedback.show(beat);
       // A transient cue is a supplement, not the only explanation of a win.
       if (game.state.over) { headline = beat.title + '　' + beat.detail; stage.textContent = headline; }
     } else if (game.state.over && terminalShown) stage.textContent = headline;
     if (!silent) emitDeltaFx(m, !beat); else prevMetrics = m;
   }
 
+  // The sample recognizes achievements from actual resolved public values, not predictions.
+  function momentAfterPlay(before, actor) {
+    if (game.state.over) return;
+    var after = metrics(), other = actor === 'you' ? 'cpu' : 'you';
+    var who = actor === 'you' ? 'あなた' : 'CPU', a = actor + ':hp', b = other + ':hp', f = actor + ':fate';
+    var event = null;
+    if (before[a] < before[b] && after[a] > after[b]) {
+      event = {kind:'comeback',title:who+'がHP差を逆転', detail:before[a]+' : '+before[b]+' → '+after[a]+' : '+after[b]};
+    } else if (before[f] > 0 && before[f] < 13 && after[f] >= 13) {
+      event = {kind:'combo',title:who+'の運命がつながった',detail:before[f]+' → '+after[f]+'。次の手番で運命13を消費'};
+    } else if (before[b] - after[b] >= 10) {
+      event = {kind:'power',title:who+'の大ダメージ',detail:'相手HP '+before[b]+' → '+after[b]};
+    }
+    if (event) { feedback.clear(); moment.show(event); }
+  }
+
   function playMine(instance) {
     if (busy || game.state.over || game.currentPlayer().id !== 'you') return;
+    var before = metrics();
     var result = game.playCard('you', instance.uid, { targetPlayerId: 'cpu' });
     if (!result.ok) return;
     headline = 'あなた が ' + game.cardDefs[instance.defId].name + ' を発動！';
     beep(440, 0.1);
-    render();
+    render(); momentAfterPlay(before, 'you');
   }
 
   function endTurn() {
@@ -423,9 +443,10 @@
       render();
       return;
     }
+    var before = metrics();
     game.playCard('cpu', choice.uid, { targetPlayerId: 'you' });
     headline = 'CPU が ' + game.cardDefs[choice.defId].name + ' を発動！';
-    render();
+    render(); momentAfterPlay(before, 'cpu');
     cpuTimer = setTimeout(function () { cpuPlay(count + 1); }, 550);
   }
 
