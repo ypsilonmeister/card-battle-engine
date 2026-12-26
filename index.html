@@ -62,6 +62,7 @@
   body.reduced * { animation: none !important; transition: none !important; }
   .sub { font-size: 11px; opacity: .8; line-height: 1.5; }
 </style>
+<link rel="stylesheet" href="feedback.css">
 </head>
 <body>
 <div id="app">
@@ -137,6 +138,7 @@
 <div id="flash"></div>
 <div id="fx-layer"></div>
 
+<script src="feedback.js"></script>
 <script src="engine.js"></script>
 <script src="cpu.js"></script>
 <script src="games/trump/cards.js"></script>
@@ -152,7 +154,8 @@
   // --- FX contract: sound (WebAudio, default ON), motion toggle ---
   var soundOn = localStorage.getItem('trump.sound') !== '0';
   var reduced = localStorage.getItem('trump.motion') === 'reduced';
-  var actx = null;
+  var actx = null, cpuTimer, terminalShown = false;
+  var feedback = CardBattleFeedback.create({ motion: function () { return !reduced; } });
   function beep(freq, dur, type) {
     if (!soundOn) return;
     try {
@@ -190,6 +193,8 @@
   }
 
   function newGame() {
+    clearTimeout(cpuTimer);
+    terminalShown = false; feedback.clear();
     var defs = TrumpCards.buildCards();
     game = CardBattleEngine.createGame({
       rules: TrumpRules.buildRules(TrumpCards.buildDeckIds()),
@@ -228,7 +233,7 @@
   }
 
   // FX: compare metrics before/after render and float the deltas as pills
-  function emitDeltaFx(next) {
+  function emitDeltaFx(next, showPills) {
     var n = 0;
     Object.keys(next).forEach(function (key) {
       var prev = prevMetrics[key];
@@ -238,7 +243,7 @@
       var label = (id === 'you' ? 'あなた' : 'CPU') + ' ' + (res === 'hp' ? 'HP' : '運命');
       var good = (id === 'you' && d > 0) || (id === 'cpu' && res === 'hp' && d < 0);
       var bad = (id === 'you' && res === 'hp' && d < 0) || (id === 'cpu' && d > 0);
-      pill(label + ' ' + (d > 0 ? '+' : '') + d, good ? 'good' : bad ? 'bad' : 'gold', n++);
+      if (showPills) pill(label + ' ' + (d > 0 ? '+' : '') + d, good ? 'good' : bad ? 'bad' : 'gold', n++);
       if (key === 'you:hp' && d < 0) { flash(); beep(160, 0.25, 'sawtooth'); }
       if (key === 'cpu:hp' && d < 0) beep(520, 0.12);
     });
@@ -304,7 +309,30 @@
     }).filter(Boolean);
     document.getElementById('recent-log').textContent = lines.join('\n');
 
-    if (!silent) emitDeltaFx(m); else prevMetrics = m;
+    // This sample chooses its own turning points. The shared renderer receives
+    // only the public values above, never a rules object or an opponent hand.
+    var beat = null, changed = [];
+    ['you', 'cpu'].forEach(function (id) {
+      var key = id + ':hp', label = (id === 'you' ? 'あなた' : 'CPU') + 'のHP';
+      if (prevMetrics[key] !== undefined && prevMetrics[key] !== m[key]) {
+        changed.push({ label: label, before: prevMetrics[key], after: m[key] });
+        if (prevMetrics[key] > 10 && m[key] > 0 && m[key] <= 10)
+          beat = { title: label + 'が残りわずか', detail: '次の一手は、相手を削るか、自分を回復するか。',
+            tone: id === 'you' ? 'warning' : 'good' };
+      }
+    });
+    if (game.state.over && !terminalShown) {
+      terminalShown = true;
+      var reason = m['you:hp'] === 0 ? 'あなたのHPが0になった。' :
+        m['cpu:hp'] === 0 ? 'CPUのHPが0になった。' : '手札と場を合わせ、同じランクが4枚そろった。';
+      beat = { title: stage.textContent, detail: reason, tone: game.state.winner === 'you' ? 'good' : 'bad' };
+    }
+    if (beat) {
+      beat.major = true; beat.changes = changed; feedback.show(beat);
+      // A transient cue is a supplement, not the only explanation of a win.
+      if (game.state.over) { headline = beat.title + '　' + beat.detail; stage.textContent = headline; }
+    } else if (game.state.over && terminalShown) stage.textContent = headline;
+    if (!silent) emitDeltaFx(m, !beat); else prevMetrics = m;
   }
 
   function playMine(instance) {
@@ -341,7 +369,7 @@
     game.playCard('cpu', choice.uid, { targetPlayerId: 'you' });
     headline = 'CPU が ' + game.cardDefs[choice.defId].name + ' を発動！';
     render();
-    setTimeout(function () { cpuPlay(count + 1); }, 550);
+    cpuTimer = setTimeout(function () { cpuPlay(count + 1); }, 550);
   }
 
   document.getElementById('end-turn').addEventListener('click', endTurn);
