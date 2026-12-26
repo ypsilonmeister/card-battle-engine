@@ -1,0 +1,66 @@
+/* Optional battle feedback, in its own layer so the board never reflows. */
+.cb-feedback {
+  position: fixed;
+  z-index: var(--cb-feedback-z, 40);
+  top: var(--cb-feedback-top, max(3.15rem, calc(env(safe-area-inset-top, 0px) + 2.5rem)));
+  inset-inline: 0;
+  margin-inline: auto;
+  width: min(24rem, calc(100vw - 1.5rem));
+  pointer-events: none;
+  font: 500 .85rem/1.4 system-ui, sans-serif;
+  text-align: start;
+  overflow-wrap: anywhere;
+  --cb-tone: var(--cb-feedback-neutral, #a7bfd2);
+}
+.cb-feedback[hidden] { display: none !important; }
+.cb-feedback[data-tone="good"] { --cb-tone: var(--cb-feedback-good, #81d6b1); }
+.cb-feedback[data-tone="bad"] { --cb-tone: var(--cb-feedback-bad, #ffa08e); }
+.cb-feedback[data-tone="warning"] { --cb-tone: var(--cb-feedback-warning, #ffd078); }
+.cb-feedback__panel {
+  box-sizing: border-box;
+  display: grid;
+  gap: .2rem;
+  padding: .45rem .75rem;
+  border: 1px solid var(--cb-tone);
+  border-inline-start-width: .25rem;
+  border-radius: .45rem;
+  background: var(--cb-feedback-bg, #17222d);
+  color: var(--cb-feedback-ink, #f5f7f8);
+  box-shadow: 0 .25rem 1rem #0005;
+}
+.cb-feedback[data-major="true"] .cb-feedback__panel {
+  padding-block: .6rem;
+  border-block-start: 3px solid var(--cb-tone);
+  border-inline-start-width: .4rem;
+  background: linear-gradient(115deg,
+    color-mix(in srgb, var(--cb-tone) 13%, var(--cb-feedback-bg, #17222d)),
+    var(--cb-feedback-bg, #17222d) 66%);
+  box-shadow: 0 .35rem 1.15rem #0006;
+}
+.cb-feedback[data-major="true"] .cb-feedback__title { font-size: 1.05rem; }
+.cb-feedback__title { font-size: .95rem; line-height: 1.3; }
+.cb-feedback__changes { display: flex; flex-wrap: wrap; gap: .2rem .45rem; }
+.cb-feedback__change {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem;
+  padding: .06rem .35rem;
+  border: 1px solid currentColor; border-radius: .25rem;
+  font-size: .75rem;
+}
+.cb-feedback__values { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cb-feedback-live {
+  position: absolute !important; width: 1px; height: 1px; padding: 0;
+  margin: -1px; overflow: hidden; clip-path: inset(50%);
+  white-space: nowrap; border: 0; pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cb-feedback[data-motion="true"] .cb-feedback__panel {
+    animation: cb-feedback-in 150ms ease-out both;
+  }
+  .cb-feedback[data-motion="true"][data-major="true"] .cb-feedback__panel {
+    animation-duration: 240ms;
+  }
+  @keyframes cb-feedback-in {
+    from { opacity: 0; transform: translateY(-.35rem); }
+    to { opacity: 1; transform: none; }
+  }
+}
