@@ -14,6 +14,19 @@ no win conditions. A game is three separate pieces of data —
 
 Swap the rules and cards, keep the engine, and you have a different game.
 
+## Games built with this engine
+
+Play the six standalone games directly in your browser via GitHub Pages, or explore their source repositories. Each has its own rules, cards and presentation.
+
+| Game | Overview | Repository | GitHub Pages |
+| --- | --- | --- | --- |
+| 人権カードバトル | Rights, dignity, and the limits of taking from others. | [Source](https://github.com/ypsilonmeister/jinken-card-battle) | [Play](https://ypsilonmeister.github.io/jinken-card-battle/) |
+| 政局カードバトル | Government and opposition compete for public support. | [Source](https://github.com/ypsilonmeister/seikyoku-card-battle) | [Play](https://ypsilonmeister.github.io/seikyoku-card-battle/) |
+| メガバンク障害対応カードバトル | Restore a bank's systems while rival factions compete for credit. | [Source](https://github.com/ypsilonmeister/megabank-card-battle) | [Play](https://ypsilonmeister.github.io/megabank-card-battle/) |
+| 確定申告カードバトル | File a tax return before the deadline without an audit. | [Source](https://github.com/ypsilonmeister/kakutei-card-battle) | [Play](https://ypsilonmeister.github.io/kakutei-card-battle/) |
+| 地方出身者カードバトル | Balance city life, hometown ties, and dialect. | [Source](https://github.com/ypsilonmeister/chihou-card-battle) | [Play](https://ypsilonmeister.github.io/chihou-card-battle/) |
+| 情報セキュリティカードバトル | Balance defensive measures, limited resources, and workplace convenience. | [Source](https://github.com/ypsilonmeister/security-card-battle) | [Play](https://ypsilonmeister.github.io/security-card-battle/) |
+
 ## Battle screen template
 
 `template/battle-screen/` holds the shared battle-screen skeleton for games
