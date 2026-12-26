@@ -51,3 +51,24 @@
 同じ変化をピルと二重表示せず、説明を対戦記録や結果画面にも残す。
 リセット時は `feedback.clear()`。通信・勝敗判定・カードの知識はこの部品にない。
 利用例とAPIは[エンジンREADME](../../README.md#optional-battle-feedback)。
+
+### 状態の見える化と発動前の予測（第二段階）
+
+- パネルごとに専用の状態欄を置き、公開されている継続効果・残回数・有効期限を
+  `CardBattleReadout.render(host, { effects })` で表示。空なら欄を消す。
+- 詳細シートの専用欄には、公開情報のみから決まる実数の変化を
+  `CardBattleReadout.render(host, { changes, notes })` で表示する。
+  隠し値を数値やリアルタイムの帯にして漏らさない。結果が未確定なら条件・危険性だけ。
+- 自動更新は **何が・なぜ・どう変化したか** を一つのログに残す。
+  `CardBattleReadout.formatChange({ reason, label, before, after })` はその書式だけ提供。
+  原因が存在しないときは憶測で埋めない。
+- トーストで指標や対戦者名を覆わない。中央メッセージ領域の専用枠
+  `#battle-feedback` を `CardBattleFeedback.create({host, motion})` へ渡す。
+  画面中央の既存メッセージと重複する分は省き、360x740でも操作を隠さない。
+- カードのタイトル要素に `.cb-card-title` を併用（不自然な末尾1字改行を抑える）。
+  タイトルが切れないことを実測し、既知の画像パスは開幕画面で
+  `CardBattleReadout.preload(urls)`。完了を待たずに遊べるようにする。
+- 初見の2段階操作は冒頭と発動可能時に短く案内する。クリック／タップで
+  詳細と変化予測 → 発動、戻るで何も変わらない。確定しない予測は過剰に断定しない。
+
+APIとサンプルは [README](../../README.md#optional-state-readouts-status-preview-and-reasons)。

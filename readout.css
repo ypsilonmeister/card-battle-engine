@@ -1,0 +1,17 @@
+/* Shared compact readouts; game owns the placement and visible values. */
+.cb-readout { min-width: 0; display: grid; gap: .15rem; line-height: 1.25; font-size: var(--cb-readout-size, .7rem); }
+.cb-readout[hidden] { display: none !important; }
+.cb-readout__row { display: flex; flex-wrap: wrap; align-items: center; gap: .18rem .32rem; }
+.cb-readout__effect, .cb-readout__change {
+  display: inline-flex; align-items: baseline; flex-wrap: wrap;
+  min-width: 0; max-width: 100%; gap: .18rem; padding: .1rem .32rem;
+  border: 1px solid var(--cb-chip-border, currentColor); border-radius: .42rem;
+  background: var(--cb-chip-bg, transparent); overflow-wrap: anywhere;
+}
+.cb-readout__effect[data-tone="good"] { color: var(--cb-chip-good, #8fd6b0); }
+.cb-readout__effect[data-tone="bad"] { color: var(--cb-chip-bad, #ffa08e); }
+.cb-readout__effect[data-tone="warning"] { color: var(--cb-chip-warning, #ffd078); }
+.cb-readout__label { font-weight: 600; }
+.cb-readout__values { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cb-readout__note { overflow-wrap: anywhere; }
+.cb-card-title { min-width: 0; line-break: strict; word-break: normal; overflow-wrap: anywhere; text-wrap: balance; }

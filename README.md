@@ -85,10 +85,70 @@ The motion callback and the OS reduced-motion preference are both respected.
 The game may theme `--cb-feedback-bg`, `--cb-feedback-ink`, and
 `--cb-feedback-{neutral,good,bad,warning}`; use `--cb-feedback-top` and
 `--cb-feedback-z` to position the layer away from essential controls and
-below dialogs. The UI never shifts the board or takes focus.
+below dialogs. The default overlay does not shift the board; neither mode takes focus.
 
 Run the headless and presentation checks separately:
 `node verify.js` and `node --test tests/feedback.test.cjs`.
 Optional real-browser check (Playwright installed): `node tests/feedback-browser.cjs`.
 It plays the sample to its verdict at phone size and checks focus, pointer
 hit-testing, literal text, and reduced motion at three viewport sizes.
+
+## Optional state readouts (status, preview, and reasons)
+
+Load `readout.js` and `readout.css` beside the optional feedback module.
+The browser sample uses this on both player's poison status, its card
+confirmation dialog, and the reason-bearing public resource log.
+
+```js
+CardBattleReadout.render(statusHost, {
+  effects: [{label: '軽減', detail: '次の1回 −1', tone: 'good'}]
+});
+CardBattleReadout.render(previewHost, {
+  changes: [{label: '信用', before: 6, after: 4}],
+  notes: ['信用が0になると全員敗北']
+});
+const line = CardBattleReadout.formatChange({
+  reason: '手番終了の精算', label: '責任', before: 0, after: 1
+});
+// line: 手番終了の精算：責任 0 → 1
+CardBattleReadout.preload(publicArtUrls); // optional, nonblocking
+```
+
+The readout is display-only (no engine mutations, inferred rules, hidden
+state, or markup interpolation). `effects` contain a label and optional
+detail/tone (neutral/good/bad/warning). `changes` accept finite numeric or
+nonempty string before/after, omitting unchanged values; notes are plain
+strings. Rendering replaces the host's contents; empty data hides the host.
+Give the container a unique dedicated element; do not put actionable
+controls inside it. For an unknown outcome (e.g. a hidden suspicion value,
+uncertain opponent response), give a truthful static hint, not an exact
+prediction. Never pass private state into a label, DOM, log or ARIA.
+
+Use `.cb-card-title` on card title **text elements** for balanced wrapping
+and Japanese line-break rules; choose a type size that fits the card and
+check short and long real titles. Preload only known same-origin HTTP(S)
+artwork, not arbitrary URLs; at most 128 distinct cached/requested assets
+and four requests concurrently. Failures time out or return false and do
+not block gameplay. Call shortly before the first draw or during opening
+screen; keep a fallback for errors. The sample uses suit text instead of
+external image assets.
+
+Prefer a game-owned in-flow host for moment feedback so it does not cover
+gauges, names, or controls:
+
+```js
+const feedback = CardBattleFeedback.create({
+  motion: () => motionEnabled, host: document.getElementById('battle-feedback')
+});
+```
+
+The host should sit in a **message area** (not a metric or button); allocate
+room or remove duplicate headline/pills to keep short viewports usable.
+Without a host the older overlay behavior is unchanged, for compatibility.
+Use persistent logs for consequential automatic changes; never rely only
+on temporary cues. CSS theme controls for readout are
+`--cb-readout-size`, `--cb-chip-{bg,border,good,bad,warning}`.
+
+Check `node --test tests/*.test.cjs` and (Playwright) `node tests/readout-browser.cjs`.
+The latter checks real confirmation/cancel, inline non-overlap, viewport
+bounds and deduplicated, bounded same-origin preloading.

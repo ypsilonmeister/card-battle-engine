@@ -10,6 +10,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><!-- GAME: タイトル --></title>
+<link rel="stylesheet" href="../../readout.css">
+<link rel="stylesheet" href="../../feedback.css">
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -148,7 +150,7 @@
   </div>
 
   <div id="battlebar">
-    <div id="stage"><div class="head">対戦開始</div><div class="latest"></div></div>
+    <div id="stage"><div class="head">対戦開始</div><div class="latest"></div><div id="battle-feedback"></div></div>
     <div class="bb-actions">
       <button type="button" id="end-turn">ターン終了</button>
       <button type="button" id="log-btn" class="ghost">履歴</button>
@@ -166,10 +168,12 @@
 
 <div id="flash"></div>
 <div id="fx-layer"></div>
-<div id="detail"><!-- GAME: カード詳細シート --></div>
+<div id="detail"><!-- GAME: カード詳細シート、公開値の発動予測 --> <div id="card-preview" hidden></div></div>
 <dialog id="result-modal"><!-- GAME: リザルト内訳 --></dialog>
 <dialog id="log-modal"><div id="log"></div></dialog>
 
-<!-- GAME: engine.js / cpu.js / rules.js / cards.js / 画面スクリプト -->
+<script src="../../readout.js"></script>
+<script src="../../feedback.js"></script>
+<!-- GAME: engine.js / cpu.js / rules.js / cards.js / 画面スクリプト。コピー先に応じて CSS/JS の相対パスを変更する。 -->
 </body>
 </html>

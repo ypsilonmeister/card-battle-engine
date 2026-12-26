@@ -35,14 +35,17 @@
     function mount() {
       if (!doc || !doc.body || disposed) return false;
       if (!layer) {
-        layer = element('div', 'cb-feedback');
+        const host = options.host;
+        const inline = host && typeof host.append === 'function';
+        layer = element('div', 'cb-feedback' + (inline ? ' cb-feedback--inline' : ''));
         layer.hidden = true;
         layer.setAttribute('aria-hidden', 'true');
         live = element('div', 'cb-feedback-live');
         live.setAttribute('role', 'status');
         live.setAttribute('aria-live', 'polite');
         live.setAttribute('aria-atomic', 'true');
-        doc.body.append(layer, live);
+        (inline ? host : doc.body).append(layer);
+        doc.body.append(live);
       }
       return true;
     }
