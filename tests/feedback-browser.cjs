@@ -56,7 +56,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), {path
           if(await page.locator('#stage').textContent().then(t=>/勝ちです|決着がつきました/.test(t))) break;
           if(await page.locator('#end-turn').isEnabled()){
             const hand=page.locator('#my-hand .card');
-            if(await hand.count())await hand.first().click();else await page.locator('#end-turn').click();
+            if(await hand.count()){await hand.first().click();await page.locator('#preview-play').click();}else await page.locator('#end-turn').click();
           }else await page.waitForTimeout(80);
         }
         const ending=await page.locator('#stage').textContent();

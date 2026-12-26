@@ -34,7 +34,17 @@
                display: flex; align-items: center; gap: 10px; }
   #stage { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 19px; font-weight: 700; color: var(--gold); flex: 1; min-width: 0; }
   #stage.event { color: #ff9d5c; }
-  #recent-log { font-size: 11px; opacity: .8; white-space: pre-line; }
+  #recent-log { font-size: 11px; opacity: .8; white-space: pre-line; max-height: 3.6em; overflow-y: auto; }
+  #sample-feedback { min-width: 0; }
+  .sample-effects { margin-top: 3px; }
+  #preview-dialog { width: min(340px, calc(100vw - 28px)); background: #17222d; color: #eef1f6; border: 1px solid var(--gold); border-radius: 12px; padding: 16px; }
+  #preview-dialog::backdrop { background: #0009; }
+  #preview-dialog h2 { margin: 0 0 12px; }
+  #preview-dialog .cb-readout { font-size: .9rem; margin: 10px 0; }
+  #preview-dialog button { padding: 8px 16px; border: 1px solid var(--gold); border-radius: 8px; }
+  #preview-play { background: var(--gold); color: #1a1405; font-weight: bold; }
+  @media (max-height: 760px) { #app { gap:4px; padding:4px 8px; } .panel { padding: 4px 8px; } .portrait { width:36px; height:36px; } .sub { font-size:10px; } .card {height:62px;} .card.back {height:42px;} .battlebar {padding:5px 8px;} #recent-log {max-height:2.6em;} }
+
   #end-turn { background: var(--gold); color: #1a1405; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 15px; font-weight: 700; cursor: pointer; flex: none; }
   #end-turn:disabled { opacity: .35; cursor: default; }
   .hand { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px; }
@@ -63,6 +73,7 @@
   .sub { font-size: 11px; opacity: .8; line-height: 1.5; }
 </style>
 <link rel="stylesheet" href="feedback.css">
+<link rel="stylesheet" href="readout.css">
 </head>
 <body>
 <div id="app">
@@ -93,10 +104,11 @@
       </div>
       <div class="metrics">
         <span data-metric="cpu:hp"></span> ／ <span data-metric="cpu:fate"></span><br>
-        <span id="cpu-states"></span> 山札 <span id="cpu-deck"></span>
+        山札 <span id="cpu-deck"></span>
       </div>
     </div>
     <div class="bar"><div id="cpu-hpbar"></div></div>
+    <div class="sample-effects" id="cpu-states"></div>
     <div class="fields" id="cpu-field"></div>
     <div class="fields" id="cpu-hand" style="min-height:0"></div>
   </section>
@@ -106,6 +118,7 @@
     <div style="flex:1;min-width:0">
       <div id="stage">対戦開始</div>
       <div id="recent-log"></div>
+      <div id="sample-feedback"></div>
     </div>
     <button id="end-turn">ターン終了</button>
   </div>
@@ -121,10 +134,11 @@
       </div>
       <div class="metrics">
         <span data-metric="you:hp"></span> ／ <span data-metric="you:fate"></span><br>
-        <span id="my-states"></span> 山札 <span id="my-deck"></span>
+        山札 <span id="my-deck"></span>
       </div>
     </div>
     <div class="bar"><div id="my-hpbar"></div></div>
+    <div class="sample-effects" id="my-states"></div>
     <div class="hand" id="my-hand"></div>
   </section>
 
@@ -137,8 +151,15 @@
 </div>
 <div id="flash"></div>
 <div id="fx-layer"></div>
+<dialog id="preview-dialog" aria-labelledby="preview-title">
+  <h2 id="preview-title"></h2>
+  <div id="preview-readout"></div>
+  <button id="preview-cancel" autofocus>戻る</button>
+  <button id="preview-play">発動する</button>
+</dialog>
 
 <script src="feedback.js"></script>
+<script src="readout.js"></script>
 <script src="engine.js"></script>
 <script src="cpu.js"></script>
 <script src="games/trump/cards.js"></script>
@@ -155,7 +176,13 @@
   var soundOn = localStorage.getItem('trump.sound') !== '0';
   var reduced = localStorage.getItem('trump.motion') === 'reduced';
   var actx = null, cpuTimer, terminalShown = false;
-  var feedback = CardBattleFeedback.create({ motion: function () { return !reduced; } });
+  var feedback = CardBattleFeedback.create({ motion: function () { return !reduced; }, host: document.getElementById('sample-feedback') });
+  var preview = document.getElementById('preview-dialog'), selected = null;
+  document.getElementById('preview-cancel').addEventListener('click', function () { preview.close(); });
+  preview.addEventListener('close', function () { selected = null; });
+  document.getElementById('preview-play').addEventListener('click', function () {
+    var card = selected; preview.close(); selected = null; if (card) playMine(card);
+  });
   function beep(freq, dur, type) {
     if (!soundOn) return;
     try {
@@ -194,7 +221,7 @@
 
   function newGame() {
     clearTimeout(cpuTimer);
-    terminalShown = false; feedback.clear();
+    terminalShown = false; feedback.clear(); if (preview.open) preview.close(); selected = null;
     var defs = TrumpCards.buildCards();
     game = CardBattleEngine.createGame({
       rules: TrumpRules.buildRules(TrumpCards.buildDeckIds()),
@@ -213,15 +240,35 @@
   function cardEl(instance, opts) {
     opts = opts || {};
     var def = game.cardDefs[instance.defId];
-    var el = document.createElement('div');
+    var el = document.createElement(opts.onClick ? 'button' : 'div');
     el.className = 'card' + (def.color === 'red' ? ' red' : '') + (opts.mini ? ' mini' : '');
-    el.innerHTML = def.name + '<small>' + ({ spade: 'ダメ', heart: '回復', diamond: '運命', club: '毒' })[def.suit] + def.value + '</small>';
+    var cardTitle = document.createElement('span');
+    cardTitle.className = 'cb-card-title'; cardTitle.textContent = def.name;
+    var desc = document.createElement('small');
+    desc.textContent = ({ spade: 'ダメ', heart: '回復', diamond: '運命', club: '毒' })[def.suit] + def.value;
+    el.append(cardTitle, desc);
     if (opts.onClick) el.addEventListener('click', function () { opts.onClick(instance); });
     return el;
   }
 
-  function statesText(p) {
-    return p.states.map(function (s) { return '☠毒' + s.magnitude; }).join(' ');
+  function stateEffects(p) {
+    return p.states.filter(s=>s.id==='poison' && s.magnitude>0).map(s=>({
+      label:'☠ 毒 '+s.magnitude, detail:'次の手番開始でHP−'+s.magnitude+'、その後半減',tone:'warning'
+    }));
+  }
+  function openPreview(instance) {
+    if (busy || game.state.over || game.currentPlayer().id !== 'you') return;
+    var def = game.cardDefs[instance.defId], me = game.playerById('you'), cpu = game.playerById('cpu');
+    var changes=[], effects=[], notes=[], amount=def.value*(def.rank==='A'?2:1);
+    if (def.suit==='spade') changes.push({label:'CPU HP',before:cpu.resources.hp,after:Math.max(0,cpu.resources.hp-amount)});
+    if (def.suit==='heart') changes.push({label:'あなた HP',before:me.resources.hp,after:Math.min(30,me.resources.hp+amount)});
+    if (def.suit==='diamond') changes.push({label:'あなた 運命',before:me.resources.fate,after:Math.min(99,me.resources.fate+amount)});
+    if (def.suit==='club') effects.push({label:'CPUに毒 +'+amount,detail:'次のCPU手番でダメージ、半減',tone:'warning'});
+    if (def.afterPlay==='field') notes.push('場に残るカード'); else notes.push('発動後は捨て札へ');
+    if (def.suit==='diamond' && me.resources.fate+amount>=13) notes.push('次の自分の手番に運命13で追加ドロー');
+    document.getElementById('preview-title').textContent=def.name+' を発動しますか？';
+    CardBattleReadout.render(document.getElementById('preview-readout'),{effects,changes,notes});
+    selected=instance;preview.showModal();
   }
 
   function metrics() {
@@ -243,7 +290,7 @@
       var label = (id === 'you' ? 'あなた' : 'CPU') + ' ' + (res === 'hp' ? 'HP' : '運命');
       var good = (id === 'you' && d > 0) || (id === 'cpu' && res === 'hp' && d < 0);
       var bad = (id === 'you' && res === 'hp' && d < 0) || (id === 'cpu' && d > 0);
-      if (showPills) pill(label + ' ' + (d > 0 ? '+' : '') + d, good ? 'good' : bad ? 'bad' : 'gold', n++);
+      // The persistent reason log presents deltas in flow instead of floating over gauges.
       if (key === 'you:hp' && d < 0) { flash(); beep(160, 0.25, 'sawtooth'); }
       if (key === 'cpu:hp' && d < 0) beep(520, 0.12);
     });
@@ -260,8 +307,8 @@
     document.querySelector('[data-metric="cpu:fate"]').textContent = '運命 ' + m['cpu:fate'];
     document.getElementById('my-deck').textContent = you.zones.deck.length;
     document.getElementById('cpu-deck').textContent = cpu.zones.deck.length;
-    document.getElementById('my-states').textContent = statesText(you);
-    document.getElementById('cpu-states').textContent = statesText(cpu);
+    CardBattleReadout.render(document.getElementById('my-states'), {effects:stateEffects(you)});
+    CardBattleReadout.render(document.getElementById('cpu-states'), {effects:stateEffects(cpu)});
     document.getElementById('my-hpbar').style.width = Math.max(0, m['you:hp']) / 30 * 100 + '%';
     document.getElementById('cpu-hpbar').style.width = Math.max(0, m['cpu:hp']) / 30 * 100 + '%';
     document.getElementById('turn-badge').textContent = 'TURN ' + game.state.turn;
@@ -270,7 +317,7 @@
 
     var myHand = document.getElementById('my-hand');
     myHand.innerHTML = '';
-    you.zones.hand.forEach(function (c) { myHand.appendChild(cardEl(c, { onClick: playMine })); });
+    you.zones.hand.forEach(function (c) { myHand.appendChild(cardEl(c, { onClick: openPreview })); });
     var cpuHand = document.getElementById('cpu-hand');
     cpuHand.innerHTML = '';
     cpu.zones.hand.forEach(function () {
@@ -301,12 +348,22 @@
       game.state.over ? '' : (game.currentPlayer().id === 'you' ? 'あなたのターン' : 'CPUのターンです');
     document.getElementById('end-turn').disabled = busy || game.state.over || game.currentPlayer().id !== 'you';
 
-    var lines = game.state.log.slice(-3).map(function (e) {
-      if (e.type === 'play') return (e.player === 'you' ? 'あなた' : 'CPU') + ' が ' + game.cardDefs[e.card].name + ' を出した';
+    var reason = '', lines = game.state.log.map(function (e) {
+      if (e.type === 'play') {
+        reason = game.cardDefs[e.card].name + ' の発動';
+        return (e.player === 'you' ? 'あなた' : 'CPU') + ' が ' + game.cardDefs[e.card].name + ' を出した';
+      }
       if (e.type === 'end') return '対戦終了';
-      if (e.type === 'phase') return '— ターン ' + e.turn + ' / ' + (e.player === 'you' ? 'あなた' : 'CPU') + ' —';
+      if (e.type === 'phase') {
+        reason = e.phase === 'draw' ? '手番開始' : 'メインフェーズ';
+        return '— ターン ' + e.turn + ' / ' + (e.player === 'you' ? 'あなた' : 'CPU') + ' —';
+      }
+      if (e.type === 'resource') {
+        var cause = reason === '手番開始' ? (e.resource==='hp'?'毒の継続ダメージ':'運命による追加ドロー') : reason;
+        return CardBattleReadout.formatChange({reason:cause,label:(e.owner==='you'?'あなた':'CPU')+(e.resource==='hp'?' HP':' 運命'),before:e.from,after:e.to});
+      }
       return '';
-    }).filter(Boolean);
+    }).filter(Boolean).slice(-3);
     document.getElementById('recent-log').textContent = lines.join('\n');
 
     // This sample chooses its own turning points. The shared renderer receives
