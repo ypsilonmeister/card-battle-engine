@@ -152,3 +152,34 @@ on temporary cues. CSS theme controls for readout are
 Check `node --test tests/*.test.cjs` and (Playwright) `node tests/readout-browser.cjs`.
 The latter checks real confirmation/cancel, inline non-overlap, viewport
 bounds and deduplicated, bounded same-origin preloading.
+
+## Optional achieved-moment presentation
+
+Use this **only after** a real card effect resolves and a notable public event
+actually happens. It does not inspect game state, change rules, play sounds,
+run a reward schedule, or manufacture random bonuses.
+
+```js
+const moment = CardBattleMoment.create({
+  host: document.getElementById('battle-feedback'),
+  motion: () => motionEnabled
+});
+// A previously played public card actually enabled a conditional bonus.
+feedback.clear(); // don't stack temporary cues in a compact message area
+moment.show({kind:'combo', title:'連携成立', detail:'追加効果で信用 +2'});
+moment.clear(); // when a major normal beat supersedes it / on restart
+moment.destroy(); // when the game is removed
+```
+
+Load `moment.js` and `moment.css`; kinds are `combo`, `comeback` and
+`power`. Provide an explicit host within the board's message area. Missing
+host, invalid data and duplicate currently visible messages return false.
+Text is literal, the animation is optional and bounded, and the cue is
+non-interactive with a polite accessible status. New distinct moments replace
+rather than queue; expiry is 3.6s. Prioritize consequential results in
+persistent logs/boards, not transient effects. Both game and OS reduced
+motion settings apply; no automatic effects are triggered by private values.
+Theme via `--cb-moment-{combo,comeback,power,bg,ink}`.
+
+The Trump sample demonstrates an actual resolved HP-lead reversal, combining
+accumulated fate to reach 13, and large HP damage. No rules were changed.
