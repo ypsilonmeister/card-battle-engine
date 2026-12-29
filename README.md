@@ -196,3 +196,84 @@ Theme via `--cb-moment-{combo,comeback,power,bg,ink}`.
 
 The Trump sample demonstrates an actual resolved HP-lead reversal, combining
 accumulated fate to reach 13, and large HP damage. No rules were changed.
+
+## Optional LAN two-player mode
+
+The rules engine and CPU remain independent of networking. A game can
+opt in by loading `lan-match.js`, `lan-peer.js`, `lan-session.js`,
+`lan-lobby.js` and `lan-lobby.css`. Solo games (or games that are not
+suitable for two players) need not load them. The trump sample provides
+both CPU and same-Wi-Fi play. The human-rights game is the first consuming
+game. No other game is converted automatically.
+
+- `CardBattleLanMatch`: one host's authoritative two-seat match, legal
+  hand/turn/phase checks, opaque card handles, revision checks, private
+  per-seat views and a title-specific public projection.
+- `CardBattleLanPeer`: one ordered WebRTC DataChannel with manual
+  invitation/answer codes; no signaling, STUN or TURN server.
+- `CardBattleLanSession`: version and title-ID handshake before the first
+  view, action-only guest requests, authoritative snapshots, pending state,
+  stale-command rejection and disconnect/timeout handling.
+- `CardBattleLanLobby`: optional accessible connection dialog, copy/share
+  controls and connection status; uses `--cb-lan-*` CSS theme variables.
+
+Host integration example (see the live trump sample for the full adapter):
+
+```js
+const lobby = CardBattleLanLobby.mount({
+  gameId: "my-game-v1", // both sides must use the same game/rules protocol version
+  createAuthority() {
+    const game = makeStartedGameAtMainPhase(); // exactly two seats; real engine only on host
+    return CardBattleLanMatch.create({
+      game, seats: ["you", "rival"],
+      policy: {
+        resources: ["hp"], stateFields: { poison: ["magnitude"] },
+        publicZones: ["field"], countZones: ["hand", "deck"],
+        cardMeta: []
+      },
+      project: view => view, // only sanitized values; no raw game or engine log
+      playOptions: ({ opponent }) => ({ targetPlayerId: opponent })
+    });
+  },
+  beforeOpen: () => stopOldCpuMatch(),
+  onView(view, { role, first, rejected }) { renderSeatView(view); },
+  onPending(waiting) { setActionBusy(waiting); },
+  onDisconnect(reason) { disableActionsAndShowReason(reason); },
+  onLeave(wasActive) { if (wasActive) startCpuGame(); }
+});
+document.querySelector("#lan-button").onclick = () => lobby.open();
+lobby.act("play", card.uid); // UID from own projected hand, not engine UID
+lobby.act("end");
+lobby.leave(); // silent local teardown on changing modes
+```
+
+The authority must start at a user-action phase (default `main`). It
+validates the active seat, ownership, phase, revision and `game.canPlay`,
+then runs the existing rule engine. Ending the turn advances the declared
+phases until the next seat's action phase or a verdict. Custom action
+selectors, asynchronous choices, simultaneous actions, more than two
+seats and reconnection are not included in this first LAN mode.
+
+`project(ctx)` receives `revision, turn, active, over, winner, seat,
+opponent, own, other, lastPlay`. Seat IDs in this input are the
+original IDs; the UI decides how to map "you" and "opponent". Each side
+contains allowlisted `resources`, `states`, `zones` and `counts`.
+Only the viewer's own `zones.hand` has card identities and playable flags;
+both decks have counts at most. `publicZones` cannot expose `hand`
+or `deck`. Card meta is scalar and allowlisted. The title owns additional
+public-only copy, UI and animations. Never forward the complete game state,
+engine logs (they may contain draws), raw card UIDs, RNG or the seed.
+
+Direct connections work only if the network/browser permits peer traffic.
+No online matching, server, account, wagering or cheat-proof host is
+provided. The host necessarily holds private cards in its process;
+trust the host. The other seat's unplayed-card identities are not sent in
+the wire view. Codes may contain local connection information; share them
+only with the intended opponent. A different title/protocol is rejected
+before the host creates/sends a private view. Closing/disconnecting
+ends the duel without inventing a victory; restart or return to CPU play.
+
+Verification: `node --test tests/lan-core.test.cjs`. A real Chromium
+integration test in `tests/lan-sample-browser.cjs` checks a full two-seat
+duel, actual WebRTC messages, invalid requests and disconnect. Real
+separate devices/Wi-Fi and non-Chromium browser support are not implied.

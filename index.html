@@ -59,6 +59,11 @@
   .ops { display: flex; gap: 8px; align-items: center; font-size: 12px; }
   .ops button { background: #1a1f28; color: #eef1f6; border: 1px solid #c9a24b55; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
   .ops a { color: var(--gold); }
+  @media (max-width: 420px) {
+    .ops { gap: 4px; flex-wrap: wrap; }
+    .ops button { padding: 6px 8px; }
+    .ops a { font-size: 10px; }
+  }
   #fx-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
   .pill { position: absolute; left: 50%; transform: translateX(-50%); top: 64px; padding: 4px 14px; border-radius: 999px;
           font-weight: 800; font-size: 15px; animation: floatUp 2.6s ease-out forwards; white-space: nowrap; }
@@ -75,6 +80,7 @@
 <link rel="stylesheet" href="feedback.css">
 <link rel="stylesheet" href="readout.css">
 <link rel="stylesheet" href="moment.css">
+<link rel="stylesheet" href="lan-lobby.css">
 </head>
 <body>
 <div id="app">
@@ -145,6 +151,7 @@
 
   <div class="ops">
     <button id="restart">最初から</button>
+    <button id="lanOpenBtn">LAN対戦</button>
     <span id="status"></span>
     <span style="flex:1"></span>
     <a href="https://github.com/ypsilonmeister/card-battle-engine">card-battle-engine</a>
@@ -166,10 +173,16 @@
 <script src="cpu.js"></script>
 <script src="games/trump/cards.js"></script>
 <script src="games/trump/rules.js"></script>
+<script src="lan-match.js"></script>
+<script src="lan-peer.js"></script>
+<script src="lan-session.js"></script>
+<script src="lan-lobby.js"></script>
+<script src="games/trump/lan.js"></script>
 <script>
 (function () {
   var CPU_PROFILE = { weights: { hp: 1, fate: 0.4, draw: 0.5, state: 0.4 } };
-  var game = null;
+  var game = null, inLan = false, lanDisconnected = false, lobby, lanRevision = null;
+  function otherName() { return inLan ? '対戦相手' : 'CPU'; }
   var busy = false;
   var prevMetrics = {};
   var headline = '対戦開始';
@@ -222,18 +235,29 @@
     f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
   }
 
-  function newGame() {
+  function clearMatchUi() {
     clearTimeout(cpuTimer);
     terminalShown = false; feedback.clear(); moment.clear(); if (preview.open) preview.close(); selected = null;
-    var defs = TrumpCards.buildCards();
-    game = CardBattleEngine.createGame({
+    prevMetrics = {};
+    document.getElementById('fx-layer').replaceChildren();
+  }
+  function makeGame(seed) {
+    var match = CardBattleEngine.createGame({
       rules: TrumpRules.buildRules(TrumpCards.buildDeckIds()),
-      cardDefs: defs,
+      cardDefs: TrumpCards.buildCards(),
       players: [{ id: 'you', name: 'あなた' }, { id: 'cpu', name: 'CPU' }],
-      seed: Math.floor(Math.random() * 1000000) + 1,
+      seed: seed,
     });
-    game.start();
-    game.advancePhase(); // draw -> main
+    match.start();
+    if (!match.state.over) match.advancePhase(); // draw -> main
+    return match;
+  }
+  function newGame() {
+    clearMatchUi();
+    inLan = false; lanDisconnected = false; lanRevision = null;
+    document.body.dataset.mode = 'cpu';
+    delete document.body.dataset.revision;
+    game = makeGame(Math.floor(Math.random() * 1000000) + 1);
     busy = false;
     prevMetrics = {};
     headline = '対戦開始';
@@ -260,13 +284,13 @@
     }));
   }
   function openPreview(instance) {
-    if (busy || game.state.over || game.currentPlayer().id !== 'you') return;
+    if (busy || game.state.over || game.currentPlayer().id !== 'you' || instance.playable === false) return;
     var def = game.cardDefs[instance.defId], me = game.playerById('you'), cpu = game.playerById('cpu');
     var changes=[], effects=[], notes=[], amount=def.value*(def.rank==='A'?2:1);
-    if (def.suit==='spade') changes.push({label:'CPU HP',before:cpu.resources.hp,after:Math.max(0,cpu.resources.hp-amount)});
+    if (def.suit==='spade') changes.push({label:otherName()+' HP',before:cpu.resources.hp,after:Math.max(0,cpu.resources.hp-amount)});
     if (def.suit==='heart') changes.push({label:'あなた HP',before:me.resources.hp,after:Math.min(30,me.resources.hp+amount)});
     if (def.suit==='diamond') changes.push({label:'あなた 運命',before:me.resources.fate,after:Math.min(99,me.resources.fate+amount)});
-    if (def.suit==='club') effects.push({label:'CPUに毒 +'+amount,detail:'次のCPU手番でダメージ、半減',tone:'warning'});
+    if (def.suit==='club') effects.push({label:otherName()+'に毒 +'+amount,detail:'次の'+otherName()+'手番でダメージ、半減',tone:'warning'});
     if (def.afterPlay==='field') notes.push('場に残るカード'); else notes.push('発動後は捨て札へ');
     if (def.suit==='diamond' && me.resources.fate+amount>=13) notes.push('次の自分の手番に運命13で追加ドロー');
     document.getElementById('preview-title').textContent=def.name+' を発動しますか？';
@@ -290,7 +314,7 @@
       if (prev === undefined || prev === next[key]) return;
       var d = next[key] - prev;
       var id = key.split(':')[0], res = key.split(':')[1];
-      var label = (id === 'you' ? 'あなた' : 'CPU') + ' ' + (res === 'hp' ? 'HP' : '運命');
+      var label = (id === 'you' ? 'あなた' : otherName()) + ' ' + (res === 'hp' ? 'HP' : '運命');
       var good = (id === 'you' && d > 0) || (id === 'cpu' && res === 'hp' && d < 0);
       var bad = (id === 'you' && res === 'hp' && d < 0) || (id === 'cpu' && d > 0);
       // The persistent reason log presents deltas in flow instead of floating over gauges.
@@ -301,6 +325,10 @@
   }
 
   function render(silent) {
+    document.querySelector('#panel-cpu .pname').textContent = otherName();
+    document.getElementById('cpu-portrait').textContent = inLan ? '相' : 'C';
+    document.getElementById('restart').textContent = inLan ? '対戦を抜ける' : '最初から';
+    document.getElementById('lanOpenBtn').hidden = inLan;
     var you = game.playerById('you');
     var cpu = game.playerById('cpu');
     var m = metrics();
@@ -340,7 +368,7 @@
     var stage = document.getElementById('stage');
     if (game.state.over) {
       stage.textContent = game.state.winner === 'you' ? '🏆 あなたの勝ちです' :
-        game.state.winner === 'cpu' ? 'CPUの勝ちです' : '決着がつきました';
+        game.state.winner === 'cpu' ? otherName()+'の勝ちです' : '決着がつきました';
       stage.classList.remove('event');
     } else {
       stage.textContent = headline;
@@ -348,22 +376,22 @@
     }
 
     document.getElementById('status').textContent =
-      game.state.over ? '' : (game.currentPlayer().id === 'you' ? 'あなたのターン' : 'CPUのターンです');
+      game.state.over ? '' : (game.currentPlayer().id === 'you' ? 'あなたのターン' : otherName()+'のターンです');
     document.getElementById('end-turn').disabled = busy || game.state.over || game.currentPlayer().id !== 'you';
 
     var reason = '', lines = game.state.log.map(function (e) {
       if (e.type === 'play') {
         reason = game.cardDefs[e.card].name + ' の発動';
-        return (e.player === 'you' ? 'あなた' : 'CPU') + ' が ' + game.cardDefs[e.card].name + ' を出した';
+        return (e.player === 'you' ? 'あなた' : otherName()) + ' が ' + game.cardDefs[e.card].name + ' を出した';
       }
       if (e.type === 'end') return '対戦終了';
       if (e.type === 'phase') {
         reason = e.phase === 'draw' ? '手番開始' : 'メインフェーズ';
-        return '— ターン ' + e.turn + ' / ' + (e.player === 'you' ? 'あなた' : 'CPU') + ' —';
+        return '— ターン ' + e.turn + ' / ' + (e.player === 'you' ? 'あなた' : otherName()) + ' —';
       }
       if (e.type === 'resource') {
         var cause = reason === '手番開始' ? (e.resource==='hp'?'毒の継続ダメージ':'運命による追加ドロー') : reason;
-        return CardBattleReadout.formatChange({reason:cause,label:(e.owner==='you'?'あなた':'CPU')+(e.resource==='hp'?' HP':' 運命'),before:e.from,after:e.to});
+        return CardBattleReadout.formatChange({reason:cause,label:(e.owner==='you'?'あなた':otherName())+(e.resource==='hp'?' HP':' 運命'),before:e.from,after:e.to});
       }
       return '';
     }).filter(Boolean).slice(-3);
@@ -373,7 +401,7 @@
     // only the public values above, never a rules object or an opponent hand.
     var beat = null, changed = [];
     ['you', 'cpu'].forEach(function (id) {
-      var key = id + ':hp', label = (id === 'you' ? 'あなた' : 'CPU') + 'のHP';
+      var key = id + ':hp', label = (id === 'you' ? 'あなた' : otherName()) + 'のHP';
       if (prevMetrics[key] !== undefined && prevMetrics[key] !== m[key]) {
         changed.push({ label: label, before: prevMetrics[key], after: m[key] });
         if (prevMetrics[key] > 10 && m[key] > 0 && m[key] <= 10)
@@ -384,7 +412,7 @@
     if (game.state.over && !terminalShown) {
       terminalShown = true;
       var reason = m['you:hp'] === 0 ? 'あなたのHPが0になった。' :
-        m['cpu:hp'] === 0 ? 'CPUのHPが0になった。' : '手札と場を合わせ、同じランクが4枚そろった。';
+        m['cpu:hp'] === 0 ? otherName()+'のHPが0になった。' : '手札と場を合わせ、同じランクが4枚そろった。';
       beat = { title: stage.textContent, detail: reason, tone: game.state.winner === 'you' ? 'good' : 'bad' };
     }
     if (beat) {
@@ -399,7 +427,7 @@
   function momentAfterPlay(before, actor) {
     if (game.state.over) return;
     var after = metrics(), other = actor === 'you' ? 'cpu' : 'you';
-    var who = actor === 'you' ? 'あなた' : 'CPU', a = actor + ':hp', b = other + ':hp', f = actor + ':fate';
+    var who = actor === 'you' ? 'あなた' : otherName(), a = actor + ':hp', b = other + ':hp', f = actor + ':fate';
     var event = null;
     if (before[a] < before[b] && after[a] > after[b]) {
       event = {kind:'comeback',title:who+'がHP差を逆転', detail:before[a]+' : '+before[b]+' → '+after[a]+' : '+after[b]};
@@ -411,7 +439,14 @@
     if (event) { feedback.clear(); moment.show(event); }
   }
 
+  function sendLan(kind, uid) {
+    if (!lobby || busy || game.state.over || game.currentPlayer().id !== 'you') return;
+    busy = true; document.getElementById('end-turn').disabled = true;
+    // Host dispatch may synchronously call onView; mark pending before dispatch.
+    if (lobby.act(kind,uid) === false && busy && !lanDisconnected) { busy = false; render(); }
+  }
   function playMine(instance) {
+    if (inLan) { if (instance.playable !== false) sendLan('play',instance.uid); return; }
     if (busy || game.state.over || game.currentPlayer().id !== 'you') return;
     var before = metrics();
     var result = game.playCard('you', instance.uid, { targetPlayerId: 'cpu' });
@@ -422,6 +457,7 @@
   }
 
   function endTurn() {
+    if (inLan) { sendLan('end'); return; }
     if (busy || game.state.over) return;
     busy = true;
     game.advancePhase(); // main -> end of turn; next player's draw phase runs
@@ -433,6 +469,7 @@
   }
 
   function cpuPlay(count) {
+    if (inLan) return;
     if (game.state.over) { busy = false; render(); return; }
     var choice = count < 5 ? CardBattleCpu.choosePlay(game, 'cpu', CPU_PROFILE) : null;
     if (!choice) {
@@ -451,7 +488,38 @@
   }
 
   document.getElementById('end-turn').addEventListener('click', endTurn);
-  document.getElementById('restart').addEventListener('click', newGame);
+  lobby = CardBattleLanLobby.mount({
+    gameId:'trump-v1',
+    createAuthority:()=>TrumpLan.createAuthority(makeGame(crypto.getRandomValues(new Uint32Array(1))[0] || 1)),
+    beforeOpen:()=>{ if (preview.open) preview.close(); },
+    onView:(view, info)=>{
+      var next = TrumpLan.readView(view);
+      var first = !inLan || info.first, nextLog = first ? [] : game.state.log.slice(-2);
+      var old = first ? null : metrics(), oldTurn = first ? null : game.state.turn;
+      var advanced = !first && lanRevision !== view.revision;
+      if (first) clearMatchUi();
+      if (preview.open) preview.close();
+      inLan = true; lanDisconnected = false; busy = false; game = next; lanRevision = view.revision;
+      document.body.dataset.mode = 'lan'; document.body.dataset.revision = String(lanRevision);
+      var last = next.lastPlay, played = advanced && oldTurn === game.state.turn && last;
+      if (played) {
+        nextLog.push({type:'play',player:last.side,card:last.id});
+        headline = (last.side === 'you' ? 'あなた' : otherName()) + ' が ' + game.cardDefs[last.id].name + ' を発動！';
+        beep(440,0.1);
+      } else if (first || advanced) {
+        nextLog.push({type:'phase',phase:'main',player:game.currentPlayer().id,turn:game.state.turn});
+        headline = game.currentPlayer().id === 'you' ? 'あなたのターン' : '対戦相手のターン';
+      } else if (info.rejected) { headline = 'その操作はできません。盤面を確認してください。'; }
+      if (game.state.over && (first || advanced)) nextLog.push({type:'end'});
+      game.state.log = nextLog;
+      render(first);
+      if (played && old) momentAfterPlay(old,last.side);
+    },
+    onDisconnect:()=>{ if (inLan) { lanDisconnected = true; busy = true; if (preview.open) preview.close(); render(); } },
+    onLeave:()=>{ if (inLan) newGame(); },
+  });
+  document.getElementById('lanOpenBtn').addEventListener('click',()=>lobby.open());
+  document.getElementById('restart').addEventListener('click',()=>{ if(inLan) lobby.leave(); newGame(); });
   applyToggles();
   newGame();
 })();
