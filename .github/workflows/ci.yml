@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Core and optional module verification
+        run: |
+          node verify.js
+          node --test tests/*.test.cjs
+      - name: Chromium sample and LAN tests
+        run: |
+          deps="$RUNNER_TEMP/card-battle-playwright"
+          npm install --prefix "$deps" --no-save --no-package-lock playwright@1.66.1
+          "$deps/node_modules/.bin/playwright" install --with-deps chromium
+          export NODE_PATH="$deps/node_modules"
+          node tests/feedback-browser.cjs
+          node tests/readout-browser.cjs
+          node tests/moment-browser.cjs
+          node tests/lan-sample-browser.cjs
