@@ -53,20 +53,61 @@ async function main() {
       return p;
     }
     const a=await newPage(false), b=await newPage(true);
-    const connect=async(a,b)=>{
+    const connect=async(a,b,qr=false)=>{
+      if(qr){await a.setViewportSize({width:390,height:844});await b.setViewportSize({width:320,height:568});}
       for (const p of [a,b]) await p.locator('#lanOpenBtn').click();
       await a.locator('#lanHost').click();await b.locator('#lanJoin').click();
       const code=async p=>{await p.waitForFunction(()=>document.querySelector('#lanOutput').value.length>20);
         return p.locator('#lanOutput').inputValue();};
-      await b.locator('#lanInput').fill(await code(a));await b.locator('#lanApply').click();
-      await a.locator('#lanInput').fill(await code(b));await a.locator('#lanApply').click();
+      if(qr){
+        // Only the hardware camera is simulated: encode a real WebRTC offer,
+        // feed its rendered pixels through a MediaStream and the normal scanner.
+        const transfer=async(src,dst,wrongType=false)=>{
+          const pic=src.locator('#lanQrPicture canvas');await pic.waitFor();
+          await pic.scrollIntoViewIfNeeded();
+          const box=await pic.boundingBox();assert.ok(box.width<=await src.evaluate(()=>innerWidth));
+          // Feed the visible CSS-size QR, not the high-resolution backing canvas.
+          const png='data:image/png;base64,'+(await pic.screenshot()).toString('base64');
+          console.log('displayed QR width',Math.round(box.width),'viewport',await src.evaluate(()=>innerWidth));
+          await dst.evaluate(async png=>{
+            const img=new Image();img.src=png;await img.decode();
+            const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+            const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
+            ctx.drawImage(img,0,0);
+            Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+              const stream=canvas.captureStream(12);window.__cameraTrack=stream.getVideoTracks()[0];
+              const tick=()=>{if(window.__cameraTrack.readyState!=='ended'){ctx.drawImage(img,0,0);setTimeout(tick,90);}};tick();
+              return stream;
+            }});
+          },png);
+          await dst.locator('#lanScan').click();
+          if(wrongType){
+            await dst.waitForFunction(()=>document.querySelector('#lanStatus').textContent.includes('このQRは返答用ではありません') && window.__cameraTrack?.readyState==='live');
+            await dst.locator('#lanStopCamera').click();assert.equal(await dst.locator('#lanInput').inputValue(),'');
+          }
+          await dst.waitForFunction(()=>window.__cameraTrack?.readyState==='ended');
+        };
+        await code(a);
+        await b.evaluate(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{throw Error('denied');}}));
+        await b.locator('#lanScan').click();await b.waitForFunction(()=>document.querySelector('#lanStatus').textContent.includes('許可'));
+        assert.ok(await b.locator('#lanInput').isVisible());
+        await b.evaluate(()=>{window.__wrongCodeResult=false;try{CardBattleLanQr.unpack('xxx','offer');}catch{window.__wrongCodeResult=true;}});
+        assert.ok(await b.evaluate(()=>__wrongCodeResult));
+        await transfer(a,a,true);
+        await transfer(a,b);await code(b);await transfer(b,a);
+        console.log('offer/answer manual code lengths:',(await code(a)).length,(await code(b)).length);
+      }else{
+        await b.locator('#lanInput').fill(await code(a));await b.locator('#lanApply').click();
+        await a.locator('#lanInput').fill(await code(b));await a.locator('#lanApply').click();
+      }
       for (const p of [a,b]) {
         await p.waitForFunction(()=>document.body.dataset.mode==='lan');
         assert.equal(await p.locator('#lanDialog').isVisible(),false);
         assert.equal(await p.locator('#panel-cpu .pname').innerText(),'対戦相手');
       }
     };
-    await connect(a,b);
+    await connect(a,b,true);
+    await a.setViewportSize({width:1366,height:800});await b.setViewportSize({width:390,height:844});
     let aPlays=0,bPlays=0,steps=0,turns=0;
     for(;steps<220;steps++) {
       const x=await snapshot(a),y=await snapshot(b);

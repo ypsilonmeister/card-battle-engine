@@ -18,3 +18,9 @@
 .cb-lan-dialog .lan-note { font-size:.75rem; color:var(--cb-lan-muted,#c9c0ad); }
 .cb-lan-dialog [hidden] { display:none!important; }
 .cb-lan-dialog :focus-visible { outline:2px solid var(--cb-lan-accent,#ebd07f); outline-offset:2px; }
+
+.cb-lan-dialog #lanQrPicture canvas { display:block; width:min(100%,22rem); height:auto; margin:.5rem auto; image-rendering:pixelated; }
+.cb-lan-dialog #lanVideo { display:block; width:100%; max-height:35dvh; object-fit:contain; background:#111; }
+@media(max-width:420px){
+  .cb-lan-dialog { box-sizing:border-box; width:calc(100vw - 8px); max-width:calc(100vw - 8px); padding:.55rem; }
+}

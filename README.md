@@ -214,7 +214,7 @@ game. No other game is converted automatically.
 - `CardBattleLanSession`: version and title-ID handshake before the first
   view, action-only guest requests, authoritative snapshots, pending state,
   stale-command rejection and disconnect/timeout handling.
-- `CardBattleLanLobby`: optional accessible connection dialog, copy/share
+- `CardBattleLanLobby`: optional accessible connection dialog, QR scan/display and copy/share
   controls and connection status; uses `--cb-lan-*` CSS theme variables.
 
 Host integration example (see the live trump sample for the full adapter):
@@ -263,6 +263,20 @@ both decks have counts at most. `publicZones` cannot expose `hand`
 or `deck`. Card meta is scalar and allowlisted. The title owns additional
 public-only copy, UI and animations. Never forward the complete game state,
 engine logs (they may contain draws), raw card UIDs, RNG or the seed.
+
+**Two phones:** open the game on both devices (HTTPS, same Wi-Fi). Host:
+「対戦をつくる」; guest: 「対戦に参加」 → 「カメラでQRを読む」 and scan the host's
+invite **inside the game**. The guest displays a reply QR; the host scans
+it inside the game. A standard phone QR/URL launcher is not required.
+The invitation and camera frames stay on the device; no QR API, upload
+or signaling service is used. Give camera permission only for scanning.
+Copy/paste or device sharing is still available when the camera is
+unavailable, permission is denied or a code is too dense. Existing
+`CB-LAN1.` clipboard codes and the match protocol are unchanged.
+
+Serve `lan-qr.js` and `vendor/lan-qr/` next to `lan-lobby.js` when enabling
+the optional QR UI. The encoder (qrcode-generator) and decoder (jsQR)
+are loaded on demand from that same deployment; CPU play is unaffected.
 
 Direct connections work only if the network/browser permits peer traffic.
 No online matching, server, account, wagering or cheat-proof host is
