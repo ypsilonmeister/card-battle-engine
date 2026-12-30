@@ -1,0 +1,1 @@
+Local browser distributions, unmodified: qrcode-generator 2.0.4 (MIT; npm dist/qrcode.js) and jsqr 1.4.0 (Apache-2.0; npm dist/jsQR.js). Adjacent license files apply. Lazy loaded for the optional LAN QR interface only; no CDN requests.
